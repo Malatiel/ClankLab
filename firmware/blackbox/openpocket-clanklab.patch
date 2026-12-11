@@ -1,0 +1,127 @@
+diff --git a/engine/px_dsp.h b/engine/px_dsp.h
+--- a/engine/px_dsp.h
++++ b/engine/px_dsp.h
+@@ -60,5 +60,7 @@
+ enum { PX_SYN_ORGAN, PX_SYN_CHURCH, PX_SYN_STRINGS, PX_SYN_CHOIR, PX_SYN_MONO, PX_SYN_PWM, PX_SYN_BASS,
+        PX_SYN_12STR, PX_SYN_ACOUSTIC, PX_SYN_SITAR, PX_SYN_BARI, PX_SYN_COUNT };
+-enum { PX_EQ_5BAND, PX_EQ_GEQ, PX_EQ_PARAM, PX_EQ_COUNT };
++enum { PX_EQ_5BAND, PX_EQ_GEQ, PX_EQ_PARAM, PX_EQ_CLANK_DRY, PX_EQ_CLANK_A, PX_EQ_CLANK_B, PX_EQ_COUNT };
++/* First unused factory bank. Saved OpenPocket presets still take precedence. */
++#define PX_CLANK_FIRST 24
+ enum { PX_MOD_CHORUS, PX_MOD_DIMENSION, PX_MOD_FLANGER, PX_MOD_PHASE90, PX_MOD_STONE, PX_MOD_UNIVIBE,
+        PX_MOD_OPTOTREM, PX_MOD_BIASTREM, PX_MOD_HARMTREM, PX_MOD_ROTARY, PX_MOD_VIBRATO, PX_MOD_COUNT };
+diff --git a/engine/px_dsp.c b/engine/px_dsp.c
+--- a/engine/px_dsp.c
++++ b/engine/px_dsp.c
+@@ -12,5 +12,6 @@
+  * stacks), Celestion / Jensen / EV / JBL speaker curves, Roland/Boss/Ampeg/Electro-Harmonix manuals.
+  */
+-#include "px_dsp.h"
++#include "px_dsp.h"
++#include "clanklab_bb.h"
+ #include "px_nam.c"                                     /* v37: NAM A2-Lite (one translation unit: every build gets it) */
+ /* v40: on the pedal the audio path runs from RAM, as the stock firmware's does: firmware/build.sh compiles this file with
+@@ -478,5 +479,8 @@
+ static const char *const PN_GEQ[] = {"80 HZ", "240 HZ", "750 HZ", "2.2 KHZ", "6.6 KHZ"};
+ static const char *const PN_PEQ[] = {"LOW", "MID FREQ", "MID GAIN", "MID Q", "HIGH"};
+-static const tdef T_EQ[PX_EQ_COUNT] = {{"5 BAND", 5, PN_EQ5}, {"GRAPHIC 5", 5, PN_GEQ}, {"PARAMETRIC", 5, PN_PEQ}};
++static const tdef T_EQ[PX_EQ_COUNT] = {
++    {"5 BAND", 5, PN_EQ5}, {"GRAPHIC 5", 5, PN_GEQ}, {"PARAMETRIC", 5, PN_PEQ},
++    {"CLANK DRY", 0, 0}, {"CLANK A", 0, 0}, {"CLANK B", 0, 0}
++};
+
+ /* ========================================================== modulation ===== */
+@@ -842,5 +846,15 @@
+         p->on[PX_B_AMP] = 0; p->on[PX_B_CAB] = 0;
+         blk(p, PX_B_REVERB, 1, PX_REV_ROOM, 40, 55, 18, 0, 0); break;
+-    /* ---- 25..52: USER, a clean NAM amp to start from ---- */
++    case PX_CLANK_FIRST:
++    case PX_CLANK_FIRST + 1:
++    case PX_CLANK_FIRST + 2: {
++        static const char *const names[] = {"CLANK DRY", "CLANK A", "CLANK B"};
++        const int voice = idx - PX_CLANK_FIRST;
++        setname(p, names[voice]);
++        memset(p->on, 0, sizeof p->on);
++        blk(p, PX_B_EQ, 1, PX_EQ_CLANK_DRY + voice, 0, 0, 0, 0, 0);
++        LVL(50);
++    } break;
++    /* Remaining user slots keep their original factory preset. */
+     default: {
+         char n[14] = "USER ";
+@@ -1657,5 +1671,6 @@
+     const uint8_t *q = p->p[PX_B_EQ];
+     int t = p->type[PX_B_EQ] % PX_EQ_COUNT;
+-#define EQDB(k) ((f01(q[k]) - 0.5f) * 24.0f)
++    if (t >= PX_EQ_CLANK_DRY) { e->eq_n = 0; return; }
++#define EQDB(k) ((f01(q[k]) - 0.5f) * 24.0f)
+     if (t == PX_EQ_5BAND) {
+         bq_lowshelf(&e->eq[0], sr, 100.0f, EQDB(0));
+@@ -2069,7 +2084,8 @@
+ }
+
+-void px_engine_init(px_engine *e, float sr)
+-{
+-    memset(e, 0, sizeof(*e));
++void px_engine_init(px_engine *e, float sr)
++{
++    clanklab_bb_init();
++    memset(e, 0, sizeof(*e));
+     e->sr = sr;
+     e->oct_ff = 1.0f; e->oct_ff2 = 1.0f;
+@@ -3454,5 +3470,13 @@
+         float dryb[PX_MAX_BLOCK];
+         if (fading) for (int k = 0; k < n; k++) dryb[k] = xb[k];
+-        if (sblk == PX_B_CAB) {                          /* cabinet: its filters one after the other over the block */
++        if (sblk == PX_B_EQ && p->on[PX_B_EQ] && p->type[PX_B_EQ] >= PX_EQ_CLANK_DRY
++                && p->type[PX_B_EQ] < PX_EQ_COUNT) {
++            const int type = p->type[PX_B_EQ];
++            clanklab_bb_process(xb, xb, (unsigned)n, type == PX_EQ_CLANK_B, type == PX_EQ_CLANK_DRY);
++            /* Undo the desktop monitor trim so the dry slot matches a bypassed EQ. */
++            for (int k = 0; k < n; ++k) xb[k] *= 15.8489319f;
++            goto faded;
++        }
++        if (sblk == PX_B_CAB) {                          /* cabinet: its filters one after the other over the block */
+             if (p->on[PX_B_CAB] && p->type[PX_B_CAB] % PX_CAB_COUNT == PX_CAB_IR) {   /* v38: an impulse response */
+                 if (ir_ok && n == IR_B) ir_run(xb);      /* (blocks of 64 as on the pedal; other sizes pass) */
+diff --git a/firmware/px_store.h b/firmware/px_store.h
+--- a/firmware/px_store.h
++++ b/firmware/px_store.h
+@@ -40,5 +40,5 @@
+ static uint32_t st_seq, st_cur;                 /* sequence of the copy in use, its base (0: none yet) */
+ static uint8_t st_ok;                           /* the store can be written (the flash is the expected part) */
+-static uint8_t st_last;                         /* the slot to start on (the last one saved) */
++static uint8_t st_last = PX_CLANK_FIRST + 2;
+ static uint8_t st_midi;                         /* the MIDI settings byte (header pad[0]) */
+ static uint8_t st_usb;                          /* the USB settings byte (header pad[1]) */
+@@ -147,9 +147,9 @@
+     } else {
+         memset(st_slot, 0xFF, sizeof st_slot);
+-        st_last = 0;
++        st_last = PX_CLANK_FIRST + 2;
+         st_midi = 0;
+         st_usb = 0;
+     }
+-    if (st_last >= ST_NSLOT) st_last = 0;
++    if (st_last >= ST_NSLOT) st_last = PX_CLANK_FIRST + 2;
+     if (best && bh.ver < 3u) st_types_v34();        /* saved before v34: the old amp / drive / cab numbers */
+     if (best && bh.ver < 4u) st_time_v35();         /* saved before v35: delay TIME on the 1 s scale */
+diff --git a/firmware/build.sh b/firmware/build.sh
+--- a/firmware/build.sh
++++ b/firmware/build.sh
+@@ -55,5 +55,6 @@
+ $CC $FP -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function $DSPDEF $BLEDEF -DOP_GUARD_STACK=$GUARD_STACK $INC \
+     -I"$BSP/chip" -I"$BSP/boards/fm1" -include "$O/channel.h" -c "$HERE/openpocket.c" -o "$O/openpocket.o"
+-$CC $FP -O2 -ffunction-sections -fno-builtin $DSPDEF $INC -c "$HERE/../engine/px_dsp.c" -o "$O/px_dsp.o"
++$CC $FP -O2 -ffunction-sections -fno-builtin $DSPDEF $INC -c "$HERE/../engine/px_dsp.c" -o "$O/px_dsp.o"
++$CC $FP -O2 -ffunction-sections -fno-builtin $INC -c "$HERE/../engine/clanklab_bb.c" -o "$O/clanklab_bb.o"
+ $CC $FP -O2 -fno-builtin -c "$HERE/px_math.c" -o "$O/px_math.o"
+ BLEOBJ=""; MAPOPT=""
+@@ -92,6 +93,6 @@
+ # a direct call between the flash code and the RAM code is out of the CPU's call range: refuse it with its name
+ # (v40: the audio path's RAM code, .ram_text.dsp.*, is within range by its place, firmware/app.ld)
+-python3 "$HERE/../tools/check_calls.py" "$O/crt0.o" "$O/vec.o" "$O/isr.o" $CPU1OBJ "$O/openpocket.o" "$O/px_dsp.o" "$O/px_math.o"
+-"$TC/pi32v2/bin/ld" --defsym "op_guard_stack=$GUARD_STACK" -T "$HERE/app.ld" "$O/crt0.o" "$O/vec.o" "$O/isr.o" $CPU1OBJ "$O/openpocket.o" "$O/px_dsp.o" "$O/px_math.o" "$O/iis.o" $BLEOBJ $MAPOPT -o "$O/openpocket.elf"
++python3 "$HERE/../tools/check_calls.py" "$O/crt0.o" "$O/vec.o" "$O/isr.o" $CPU1OBJ "$O/openpocket.o" "$O/px_dsp.o" "$O/px_math.o" "$O/clanklab_bb.o"
++"$TC/pi32v2/bin/ld" --defsym "op_guard_stack=$GUARD_STACK" -T "$HERE/app.ld" "$O/crt0.o" "$O/vec.o" "$O/isr.o" $CPU1OBJ "$O/openpocket.o" "$O/px_dsp.o" "$O/px_math.o" "$O/clanklab_bb.o" "$O/iis.o" $BLEOBJ $MAPOPT -o "$O/openpocket.elf"
+ # symbol map: used to translate a crash address (PC) into a function name
+ "$TC/common/bin/objdump" -t "$O/openpocket.elf" 2>/dev/null | sort > "$O/symbols.txt" || true

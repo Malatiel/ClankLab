@@ -1,0 +1,117 @@
+# How ClankLab 1.9 brings out the string attack
+
+[Русская версия](SOUND.ru.md)
+
+ClankLab works with the sound the pickups deliver to the interface. It preserves the fundamental and brings out the upper mids. Version 1.4 used synthesized pulses and resonators. Both have since been removed. When the input contains very little fret noise, boosting frequencies alone cannot recreate the string striking a fret.
+
+## Why the click spans several frequencies
+
+Brief contact with a fret excites several modes of string vibration at once. In one of the conditions studied by Issanchou and colleagues, a region near 4.5 kHz stood out as energy transferred to higher modes. Energy continued to redistribute for about 90 ms. Both observations are specific to the string and excitation used in that experiment. The frequency and the duration to emphasize in a bass processor can differ. [Issanchou et al.](https://perso.ensta.fr/~doare/files/issanchou_apac2018.pdf#page=5)
+
+String stiffness affects overtone frequencies. A pickup near a vibration node captures less of the corresponding harmonic. The plucking position also matters, so two strings on the same instrument can have different attack spectra. On a K5 with the onboard EQ flat, compare the pickup blend at center with a setting slightly toward the bridge. Use the same fret and plucking force for both. [Study of plucking position](https://www.dafx17.eca.ed.ac.uk/papers/DAFx17_paper_43.pdf#page=2)
+
+## Version 1.9 presets
+
+A is the version 1.8 K5 Contour preset («K5 · Контур»). B places two independently switchable stages before the same processing chain. After input level validation, the dry signal feeds the meter, the overall level detector and bypass. The processed signal passes through the pickup pair (D), the booster (H), a 21 Hz filter, the attack detector and the three-way crossover. Click emphasis, output EQ and the optional cabinet follow. B defaults to drive, compression, gate and cabinet off. The two new stages use filters and a delay tap, with no clipping, tone generation, samples or neural network. At zero mix, the original input passes through the shared output level control and limiter.
+
+### Two pickup positions
+
+The NG3 has slanted FD3n pickups. In a front view of the NG3-5, the centerlines of adjacent pickup housings are approximately 67 pixels apart along the middle string. Frets 12 and 24 are about 410 pixels apart, corresponding to one quarter of that string’s 35.5-inch scale. This gives 67 × 901.7 / (4 × 410) ≈ 36.8 mm. The model uses 37 mm. The photo gives an estimate of housing spacing. The magnetic field width and exact coil positions remain unknown. [Dingwall NG3](https://dingwallguitars.com/bass/ng-adam-nolly-getgood-signature/) · [Front view of the NG3-5](https://dingwallguitars.com/wp-content/uploads/2022/06/R2P-NG3-5-String-Celestial-Blue-Shot-1-4-2200x1467.jpg) · [String scale lengths](https://www.guitarsanctuary.com/dingwall-ng3-adam-nolly-getgood-signature-5-string-in-celestial-blue-with-maple-fretboard/)
+
+In the traveling-wave approximation, wave speed is v = 2Lf₀. The model assigns scales from 37 to 34 inches in equal 0.75-inch steps to B, E, A, D and G and uses the open-string frequencies in standard tuning. For spacing s, the delay at the second pickup position is s/v. On the A string this is 0.373 ms, about 17.9 samples at 48 kHz. Linear interpolation handles fractional samples. The input is a single K5 signal. Selecting a reference string by hand sets one delay for the entire signal.
+
+The pair output is (1 − w)·x(t) + w·x(t − s/v). At 60% depth the second tap has weight w = 0.18. Even at full depth its weight is limited to 0.30 so the comb-filter notches retain some signal. With E as the reference string, calculated notches occur near 3.08 and 5.13 kHz. With A they occur near 1.34, 4.02 and 6.70 kHz, which is why the comparison uses A.
+
+One short delay tap controls the coloration. The model does not separate waves traveling in opposite directions, use a measured FD3n transfer function or apply an inverse filter for the K5. One channel cannot uniquely recover harmonics already canceled at the instrument. For the first comparison, use the bridge pickup alone. [Ibanez K5](https://www.ibanez.com/usa/products/detail/k5_1p_11.html) · [Mohamad, Dixon and Harte on pickup position modeling](https://webspace.eecs.qmul.ac.uk/s.e.dixon/pub/2015/MohamadDixonHarte-DAFx2015-PickupPositionModelling.pdf)
+
+### Clean booster
+
+The Darkglass manual describes the Character blend, a sweepable midrange from 250 to 2500 Hz, and EQ at 80 Hz and 5 kHz. The exact circuit and measured complex frequency response of the pedal remain unverified. A forum discussion of an EQ2 setup suggests 320, 426 and 685 Hz as starting frequencies. ClankLab uses its own gain, Q and choice of boost or cut at each frequency. [Darkglass Harmonic Booster manual](https://www.darkglass.com/en-eu/pages/harmonic-booster-manual) · [EQ2 settings discussion](https://www.talkbass.com/threads/official-darkglass-club-welcome-to-the-darkside.1327076/page-267)
+
+The contour uses cascaded RBJ filters at 320 Hz (−6 dB, Q 1.4), 426 Hz (+2.5 dB, Q 2) and 685 Hz (−4 dB, Q 1.1), followed by a high shelf at 5 kHz (+6 dB). Character blends the contour with the booster input and is set to 70% in B. An adjustable mid band follows (±12 dB, Q 1, set to +3 dB at 1500 Hz in B). H bypasses the entire booster. The main EQ’s 80 Hz and 5 kHz controls remain at the end of the chain. [RBJ filter equations](https://www.w3.org/TR/audio-eq-cookbook/)
+
+### Measurements
+
+At 48 kHz the two new stages together change steady-state levels at 60, 320 and 6000 Hz by −0.11, −3.87 and +1.60 dB respectively. A separate full-chain test added one component of amplitude 0.00632 and rise time 2 ms to a 100 Hz sine wave of amplitude 0.2. Over the first 10 ms, measured with a Hann window, B relative to A yielded +1.32 dB at 2.8 kHz, −2.54 dB at 4 kHz, +1.74 dB at 5 kHz and +2.56 dB at 5.5 kHz. These figures characterize the algorithm on a test signal. Similarity to an individual NG3 would require measurements of that instrument.
+
+## Version 1.8 presets
+
+A selects the version 1.7 K5 Click preset («K5 · Щелчок»). B, K5 Contour, uses the same fourteen knob settings, including drive off and master output at −24 dB. The three-band path and output EQ are enabled. The cabinet defaults to off. To hear the crossover on its own, turn off B’s EQ. Turn it back on before testing the cabinet separately. Older user presets load with all three new blocks off.
+
+### Signal path in B
+
+1. After the subsonic high-pass filter, the signal splits at 180 Hz and 1.5 kHz. At each fourth-order Linkwitz–Riley crossover the two outputs sum in phase. An extra all-pass filter on the low band reproduces the phase shift of the second crossover. In three-band mode the dry portion receives the same phase compensation. At zero mix or in full bypass, the original input goes through the output level control and limiter. [Rane’s LR4 description](https://www.ranecommercial.com/legacy/note160.html) · [Crypta phase compensation](https://github.com/basilica-audio/Crypta/blob/eae56603082a4236165bf9de83711089819b4d88/src/dsp/PhaseAlignFilter.h)
+2. Low and Compression act on the lowest band. Growl emphasizes the mid band around 980 Hz. In the high band Brightness controls a broad emphasis at 2.2 kHz. The adjustable Clank filter (Q 1.1) adds its output to this band, with gain driven by the input attack detector. A retains the previous Brightness branch with its two Sallen–Key filters. Enabling Drive in B sends the mid and high bands into the drive stage.
+3. After the blend comes the dynamic Click EQ from 1.7, then the main six-band EQ and the cabinet. FX Solo isolates the dynamic Clank contribution, the high part of Drive and the Click contribution before the main EQ and cabinet.
+4. The Microtubes X Ultra manual gives the EQ frequencies. Obsidian-B7000 also applies a separate EQ after blending. ClankLab uses the Audio EQ Cookbook formulas. The 80 Hz and 5 kHz bands are shelves and the four mid bands have Q 1. At 80, 250, 500, 1500, 3000 and 5000 Hz the ClankLab preset uses 0, 0, −2, +2, +2 and +1 dB respectively. Reducing Mix scales down both the EQ and cabinet depth in proportion. [Microtubes X Ultra manual](https://www.darkglass.com/en-int/pages/microtubes-x-ultra-manual) · [Obsidian-B7000 signal path](https://github.com/tehguitarist/Obsidian-B7000/blob/d829cf45efa8d00c547b1ac4ba40c34296e01f88/src/dsp/PedalChain.h#L588-L618) · [Audio EQ Cookbook](https://www.w3.org/TR/audio-eq-cookbook/)
+5. The 4×10 cabinet approximates the combined coloration of speakers and horn with nine filters, using published resonances of a Crypta model as a reference. Shelves limit the low and high ends, and the approximation omits reflections. The control varies the depth of the correction in dB. This headphone voicing uses no recordings, external plugins or IR files. Its response is an approximation of a cabinet and cannot guarantee an exact match to a particular cabinet, instrument or pedal. [Crypta cabinet resonances](https://github.com/basilica-audio/Crypta/blob/eae56603082a4236165bf9de83711089819b4d88/resources/irs/manifest.json#L130-L172)
+
+### Version 1.8 measurements
+
+In StudioTests, eight high-frequency components rise and decay over a sustained 100 Hz tone. In the first 20 ms, the summed energy at 4, 4.5, 5 and 5.6 kHz in B exceeds A by 4.69 dB at a sample rate of 44.1 kHz and by 4.67 dB at 48 kHz. A separate steady-state test uses a 6 kHz tone sampled at 48 kHz. Relative to bypass, A gives −3.89 dB and B gives +2.53 dB. These are separate synthetic tests. The level and timbre of a real bass depend on its spectrum. [StudioTests](../tests/StudioTests.cs)
+
+OutputStageTests checks each band’s response, EQ bypass, cabinet coloration and smooth transitions. At five sample rates the neutral crossover sum must deviate from 0 dB by less than 0.001 dB at the test frequencies. The graph in the app shows the target frequencies of the two attack filters, and the click meter displays the applied gain. Neither is an instrument spectrum analyzer. [OutputStageTests](../tests/OutputStageTests.cs)
+
+## Version 1.7 signal path with the three-way crossover off
+
+- **Core tone.** A clean component of the bass remains in the output. Low and Compression control the low band. Growl emphasizes the mids.
+- **Clank.** A detector tracks changes in level in the selected band. Clank sets the amount of emphasis, Clank Frequency sets its center, Attack sets the amount of dynamic gain and Decay sets the release time. The previous maximum corresponds to 100%. Version 1.6 raised the upper limit to 150%.
+- **Brightness.** A parallel branch cuts lows and boosts the upper mids before saturation. Two Sallen–Key low-pass filters then smooth the highs. Brightness controls the level of this broad contribution. At 0% Drive, nonlinear processing is off.
+- **Blend.** The core tone, clank and brightness with optional drive are summed. Threshold controls the gate on that sum, and Mix blends it with the original input.
+- **Click.** A dynamic EQ boosts the blended signal. Its detector reads the clean input separately, after subsonic filtering. A high-pass filter at 3.3 kHz and a band-pass filter with Q 2.3 feed fast and slow envelopes with time constants of 0.75 and 10 ms. These detect rising high-frequency energy. The contribution of the overall input peak to the threshold was reduced by a factor of five. Gain rises with a time constant of 0.25 ms and falls with a time constant of 11 ms. About 5% of the added gain remains 33 ms after triggering stops. Each new fret contact can renew the emphasis. These settings were tuned on test signals.
+- **Output.** FX Solo lets you hear the Click EQ contribution, the dynamic part of Clank and the high end of Drive. The Click EQ itself continues to receive the full mix. Output gain and peak limiting remain active in bypass. Zero Mix, zero Click and full bypass all disable click emphasis.
+
+## Why processing order matters
+
+At 5 kHz one period lasts 0.2 ms. Offsetting two equal copies of that sine wave by 0.1 ms makes them cancel when summed. Filter phase shift varies with frequency. In version 1.6 at 4 kHz, phase in the main blend differed from that of the separate return by about 125° on the test signal. Reordering two cascaded linear filters within one branch cannot correct that difference.
+
+In version 1.7 the main signal and the input to the band-pass return come from the same point after blending. For a band-pass filter H with unity gain at its center frequency, Re(H) = |H|². With a fixed gain g ≥ 0 this gives |1 + gH|² = 1 + (2g + g²)|H|² ≥ 1. Engaging the correction at fixed gain therefore cannot introduce a dip. Short attacks with time-varying gain need separate measurements. The EQ requires neither lookahead nor an extra delay block. Any pre-existing notch in the input can still be heard. [Unity-gain band-pass response](https://www.w3.org/TR/audio-eq-cookbook/)
+
+The cyan indicator shows peak gain at the center frequency before the output limiter, calculated from the EQ coefficient. The actual level at that frequency depends on the string spectrum.
+
+## Historical A/B comparison for version 1.7
+
+| Control | A · K5 Metal («K5 · Металл») | B · K5 Click («K5 · Щелчок») |
+|---|---:|---:|
+| Growl | 25% | 85% |
+| Clank at 2800 Hz | 100% | 140% |
+| Clank decay | 42 ms | 32 ms |
+| Click at 5000 Hz | 0% | 95% |
+
+The other settings are identical. Attack is at 100%, Brightness at 85%, Low at 0 dB, Drive and Compression at zero, Mix at 100%, Gate off and output at −24 dB. The K5 Flat preset («K5 · Ровно») remains on the menu. Use bypass for comparison with the clean input.
+
+In SplitAttack at 48 kHz on a steady tone, B relative to A gave +3.03 dB at 800 Hz, +2.37 dB at 1 kHz, −0.09 dB at 80 Hz and −0.45 dB at 160 Hz.
+
+To isolate Click in B, the test compares 95% with 0% while holding all other controls fixed. A high-frequency component 30 dB below a 100 Hz tone of amplitude 0.2 rises over 2 ms and decays exponentially with a 10 ms time constant. At a sample rate of 48 kHz, a Hann window measures the amplitude at the test frequency over the first 10 ms. The window is used only for the measurement.
+
+| Input frequency | Click in 1.6 | Click in 1.7 |
+|---|---:|---:|
+| 4 kHz | −1.3 dB | +7.4 dB |
+| 4.5 kHz | −0.5 dB | +9.5 dB |
+| 5 kHz | +2.9 dB | +10.5 dB |
+| 5.5 kHz | +5.1 dB | +9.6 dB |
+| 6 kHz | +5.5 dB | +8.0 dB |
+
+ClickResponse also tests a weaker component, a rise time of 5 ms and other sample rates. With several simultaneous components, ClickMix measures a gain of 8.14 dB in the 4–6 kHz range over the first 20 ms. These are synthetic inputs. Measurements on an actual K5 may differ.
+
+## Circuit references and design choices
+
+The B7K manual lists EQ frequencies of 1, 3 and 5 kHz. The Softube Transient Shaper manual describes how to emphasize a short attack in the high band alone. ClankLab’s separate Click detector, its settings and its interaction with Clank were developed for this project. They describe the software’s behavior rather than circuitry established for the analog pedal. [B7K manual](https://www.darkglass.com/pages/microtubes-b7k-manual) · [Softube Transient Shaper manual](https://www.softube.com/user-manuals/transient-shaper)
+
+On the B7K Ultra, Attack and Grunt change the amount of treble and bass entering the drive stage. Blend mixes the processed signal with the clean signal. In ClankLab the Attack control sets the dynamic response of the selected band. [Darkglass B7K Ultra manual](https://www.darkglass.com/en-int/pages/microtubes-b7k-ultra-manual)
+
+The Aion FX Maelstrom schematic shows the order of EQ, gain and clipping in its B3K adaptation with an additional Era control. Using its component values for a B7K would require separate evidence. [Aion FX Maelstrom schematic](https://aionfx.com/app/files/docs/maelstrom_documentation.pdf)
+
+Revision `d829cf45` of the open-source Obsidian-B7000 project documents the stage order, component values for the two output filters and the assumptions made in reconstructing the Attack switch. The values near 10.7 and 3.3 kHz refer to individual model stages. They describe only a part of the complete pedal response. ClankLab implements its own simplified processing without using source code from that project. [Stage order](https://github.com/tehguitarist/Obsidian-B7000/blob/d829cf45efa8d00c547b1ac4ba40c34296e01f88/src/dsp/PedalChain.h) · [Output filter values](https://github.com/tehguitarist/Obsidian-B7000/blob/d829cf45efa8d00c547b1ac4ba40c34296e01f88/src/dsp/SallenKeyLPF.h) · [Attack switch assumptions](https://github.com/tehguitarist/Obsidian-B7000/blob/d829cf45efa8d00c547b1ac4ba40c34296e01f88/src/dsp/TrebleAttack.h)
+
+The Darkglass Tone Capsule and Dingwall NG specifications give 2.8 kHz as an upper-mid reference. The Ibanez K5 has different pickups, scale length and EQ. Start with the bass EQ flat and tune the frequency by ear. An exact match to a particular instrument or pedal would require measurements of that unit. [Darkglass Tone Capsule](https://www.darkglass.com/en-gb/products/tone-capsule) · [Dingwall NG](https://dingwallguitars.com/bass/ng-adam-nolly-getgood-signature/) · [Ibanez K5](https://www.ibanez.com/eu/products/detail/k5_1p_11.html)
+
+## Checking the calculations
+
+The difference between Boost and Flat in the independent model’s test table was fitted with a first-order filter with a zero at 1564 Hz and a pole at 3836 Hz. The 36 Hz low cutoff comes from an estimate for the wide-band Grunt setting in that model. These values characterize the model. The response of a production B7K has not been measured here. [Boost and Flat response table](https://github.com/tehguitarist/Obsidian-B7000/blob/d829cf45efa8d00c547b1ac4ba40c34296e01f88/tests/TrebleAttackTest.cpp#L34-L46) · [Grunt stage](https://github.com/tehguitarist/Obsidian-B7000/blob/d829cf45efa8d00c547b1ac4ba40c34296e01f88/src/dsp/Clipper.h)
+
+The coefficients of each Sallen–Key low-pass stage are calculated from the resistor and capacitor values, using a bilinear transform at four times the sample rate. The first stage uses 10 and 22 kΩ resistors and two 1 nF capacitors. The second uses 22 and 47 kΩ resistors and 2.2 and 1 nF capacitors in the feedback and grounded positions, respectively. A frequency response test checks the combined response of this return branch at five points from 500 Hz to 10 kHz. [AttackTests](../tests/AttackTests.cs)
+
+The 440 Hz filter before attack extraction, the low cut at 1 kHz on the return, the dynamics, the blend levels and the optional soft saturation are ClankLab design choices. At zero Drive the saturation stage is bypassed.
+
+On a synthetic input at 48 kHz consisting of an 80 Hz fundamental and a decaying 2.8 kHz component, A gave +13.43 dB relative to bypass on that component during the first 12.5 ms. A weaker repeat attack gave +13.60 dB. The steady-state level of the fundamental changed by −0.12 dB. The test normalizes the output to unity gain. The result on an instrument depends on the string spectrum and playing technique.
