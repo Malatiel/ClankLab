@@ -56,7 +56,7 @@ namespace ClankLab
             {
                 // Legacy arrays have twelve dials and possibly the obsolete 1.4 switch.
                 if(value==null) throw new ArgumentNullException("value");
-                if(value.Length!=12 && value.Length!=13 && value.Length!=14 && value.Length!=23 && value.Length!=Tone.Dials.Length)
+                if(value.Length!=13 && !Tone.ValidLength(value.Length))
                     throw new ArgumentException(UiText.Pick("Incorrect number of parameters.", "Неверное число параметров."),"value");
                 int count=value.Length==13 ? 12 : value.Length;
                 V[13]=Tone.ClickHz;
@@ -67,12 +67,15 @@ namespace ClankLab
                 V[10] = V[10] <= -85 ? 0 : Db(V[10]); V[11] = Db(V[11]);
                 V[12] *= .025;
                 // Zero mix restores the unfiltered input, including its phase.
-                if(V[9]==0)V[14]=0;
+                if(V[9]==0)V[14]=V[31]=0;
                 V[21]*=.01*V[9];
                 V[22]*=V[9];
                 V[23]*=.01; V[26]*=.01;
                 V[24]=Voice.Transit(V[24],V[25]);
                 V[29]*=V[9]; V[30]*=V[9];
+                V[32]*=.01;
+                V[33]=1-1.0/Tone.Ratio((int)V[33]);
+                V[34]=Db(V[34]);
                 Enabled = bypass ? 0 : 1;
                 Listen = listen && !bypass ? 1 : 0;
             }
@@ -84,6 +87,7 @@ namespace ClankLab
         private readonly AttackPath presence;
         private readonly ClickPath click;
         private readonly StudioPath studio;
+        private readonly MachinePath machine;
         private readonly OutputStage post;
         private Biquad bottom, growl, box;
         private LowShelf body;
@@ -114,6 +118,7 @@ namespace ClankLab
             presence=new AttackPath(hz);
             click=new ClickPath(hz);
             studio=new StudioPath(hz);
+            machine=new MachinePath(hz);
             post=new OutputStage(hz);
             Array.Copy(target.V,p,p.Length); enabled=target.Enabled; solo=target.Listen;
             steel.Init(rate); slowRelease=Coeff(60);
@@ -175,7 +180,7 @@ namespace ClankLab
                 if (update==0)
                 {
                     steel.Tune(p[1],p[3]); click.Tune(p[13]);
-                    studio.Tune(p[1]); post.Tune(p);
+                    studio.Tune(p[1]); machine.Tune(p); post.Tune(p);
                     voice.Tune(p[27],p[28]);
                 }
                 update=(update+1)&15;
@@ -214,12 +219,20 @@ namespace ClankLab
                 upper=(1-mode)*upper+mode*presence.DriveOnly;
                 double dry=(1-mode)*x+mode*studio.Aligned;
                 double blend=(1-p[9])*dry+p[9]*(baseTone+strike+upper)*gate;
+                double isolated=p[9]*(strike+presence.DriveOnly)*gate;
+                // Each route keeps its own attack history during A/B crossfades.
                 double clickAmount=p[12]*p[9]*gate;
                 double edge=click.Tick(clean,blend,envelope)*clickAmount;
+                double machineSolo;
+                double parallel=machine.Tick(clean,envelope,punch,p,gate,out machineSolo);
+                blend=(1-p[31])*(blend+edge)+p[31]*parallel;
+                isolated=(1-p[31])*(isolated+edge)+p[31]*machineSolo;
+                punch+=p[31]*(machine.Punch-punch);
+                double clickPunch=click.Punch+p[31]*(machine.ClickPunch-click.Punch);
                 if(p[0]>0) maxPunch=Math.Max(maxPunch,punch*p[2]*p[9]*gate*enabled);
-                maxClick=Math.Max(maxClick,click.Punch*clickAmount*enabled);
-                double full=post.Tick(blend+edge);
-                double fx=(1-solo)*full+solo*(p[9]*(strike+presence.DriveOnly)*gate+edge);
+                maxClick=Math.Max(maxClick,clickPunch*clickAmount*enabled);
+                double full=post.Tick(blend);
+                double fx=(1-solo)*full+solo*isolated;
                 if(model!=null)
                 {
                     double b=model.Audio.Process((float)x);

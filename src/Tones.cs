@@ -7,7 +7,7 @@ using System.Xml;
 
 namespace ClankLab
 {
-    internal enum DialDisplay { Number, Toggle, OffAtMinimum, StringNote }
+    internal enum DialDisplay { Number, Toggle, OffAtMinimum, StringNote, Ratio }
 
     internal sealed class Dial
     {
@@ -49,6 +49,8 @@ namespace ClankLab
         public string Format(int x)
         {
             if (display == DialDisplay.StringNote) return "BEADG"[Clamp(x)].ToString();
+            if (display == DialDisplay.Ratio)
+                return x==0 ? UiText.Pick("Off","Выкл.") : Tone.Ratio(Clamp(x))+":1";
             if ((display == DialDisplay.Toggle && x == 0) || (display == DialDisplay.OffAtMinimum && x == Min))
                 return UiText.Pick("Off", "Выкл.");
             if (display == DialDisplay.Toggle) return UiText.Pick("On", "Вкл.");
@@ -62,6 +64,13 @@ namespace ClankLab
         public const string ClickName = "K5 · Щелчок";
         public const string StudioName = "K5 · Контур";
         public const string VoiceName = "K5 · Пара + бустер";
+        public const string MachineName = "K5 · Steel Machine";
+        static readonly int[] Ratios={1,4,8,12,20};
+        public static int Ratio(int step) { return Ratios[step]; }
+        public static bool ValidLength(int n)
+        {
+            return n==12 || n==14 || n==23 || n==31 || n==Dials.Length;
+        }
         public const int ClickHz = 5000;
         public static readonly Dial[] Dials = {
             new Dial("Clank", "Лязг", 0, 150, 1, "%",
@@ -101,8 +110,8 @@ namespace ClankLab
                 "Master level before the peak limiter, including in bypass.",
                 "Общая громкость перед защитным ограничителем, включая обход."),
             new Dial("Click", "Щелчок", 0, 100, 1, "%",
-                "Briefly boosts highs at the start of the hit after blending. Set to zero to turn it off.",
-                "После смешивания сигналов кратко усиливает верх в начале удара. На нуле усиление отключено."),
+                "Accents the start of the note. Machine takes this sound from the clean string. Zero turns it off.",
+                "Подчёркивает начало ноты. В Machine щелчок берётся с чистой струны. На нуле он выключен."),
             new Dial("Click freq.", "Част. щелчка", 4000, 6000, 50, "Hz",
                 "Center frequency of the short attack. Start at 5000 Hz. Clank frequency is adjustable separately.",
                 "Центр короткой атаки. Начните с 5000 Гц. Настройка не сдвигает частоту лязга."),
@@ -156,7 +165,19 @@ namespace ClankLab
                 "Модель двух точек съёма. Для сравнения начните с бриджевого датчика K5.", DialDisplay.Toggle),
             new Dial("Booster", "Бустер", 0, 1, 1, "",
                 "Clean voicing and adjustable mids without clipping or synthesized pulses.",
-                "Чистый контур и регулируемая середина. Без клиппинга и добавленных импульсов.", DialDisplay.Toggle)
+                "Чистый контур и регулируемая середина. Без клиппинга и добавленных импульсов.", DialDisplay.Toggle),
+            new Dial("Steel Machine","Steel Machine",0,1,1,"",
+                "Parallel upper-band drive and cabinet with an independent clean low band.",
+                "Параллельная обработка середины и верха. Низ остаётся чистым.",DialDisplay.Toggle),
+            new Dial("Drive blend","Доля драйва",0,100,1,"%",
+                "Crossfade the clean and driven upper bands. The compressed lows stay in both.",
+                "Баланс чистого и обработанного верха. Низ сохраняется в обоих положениях."),
+            new Dial("Ratio","Степень",0,4,1,"",
+                "Input compression ratio. Off leaves only the clean branch’s multiband compression.",
+                "Коэффициент входной компрессии. При выключении остаётся многополосная компрессия чистой ветки.",DialDisplay.Ratio),
+            new Dial("Pre-drive trim","До перегруза",-24,6,1,"dB",
+                "Lower the level entering the saturator for hot pickups. Clean signal and output trim are unchanged.",
+                "Снизьте уровень перед перегрузом для мощных датчиков. Чистая ветка и ручка выхода не меняются.")
         };
         public readonly string Name;
         readonly string englishFactoryName;
@@ -164,12 +185,13 @@ namespace ClankLab
         public readonly int[] Values;
         public Tone(string name, params int[] values)
         {
-            if (values == null || (values.Length != 12 && values.Length != 14 && values.Length != 23 && values.Length != Dials.Length))
+            if (values == null || !ValidLength(values.Length))
                 throw new ArgumentException(UiText.Pick("Incorrect number of preset parameters.", "Неверное число параметров."));
             Name = name; Values = new int[Dials.Length];
             Values[13]=ClickHz;
             Values[23]=60; Values[24]=37; Values[25]=2;
             Values[26]=70; Values[27]=1500; Values[28]=3;
+            Values[32]=55; Values[33]=1; Values[34]=-6;
             for (int i = 0; i < values.Length; ++i) Values[i] = Dials[i].Clamp(values[i]);
         }
         Tone(string name, string englishName, params int[] values) : this(name, values)
@@ -190,7 +212,9 @@ namespace ClankLab
                 new Tone(StudioName, "K5 · Contour", 140,2800,100,32, 0,85,0,85, 0,100,-85,-24, 95,ClickHz,
                     1, 0,0,-2,2,2,1, 0,1),
                 new Tone(VoiceName, "K5 · Pair + Booster", 140,2800,100,32, 0,85,0,85, 0,100,-85,-24, 95,ClickHz,
-                    1, 0,0,-2,2,2,1, 0,1, 60,37,2,70,1500,3,1,1)
+                    1, 0,0,-2,2,2,1, 0,1, 60,37,2,70,1500,3,1,1),
+                new Tone(MachineName, 150,3400,100,20, 0,75,35,73, 35,100,-85,-24, 100,4700,
+                    1, 1,-2,-4,2,4,3, 85,1, 60,37,2,70,1500,3,0,0, 1,35,1,-12)
             };
         }
     }
@@ -207,15 +231,13 @@ namespace ClankLab
         public Preferences() { FactoryCount = Tones.Count; }
         public static string FileName
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClankLab", "settings-1.9.xml"); }
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClankLab", "settings-2.0.xml"); }
         }
         public static Preferences LoadCurrent(string path,params string[] previous)
         {
             if (File.Exists(path)) return Load(path);
             string source=Array.Find(previous,File.Exists);
-            Preferences p=source==null ? new Preferences() : Load(source);
-            p.Preset=Tone.VoiceName;
-            return p;
+            return source==null ? new Preferences() : Load(source,true);
         }
         public void AddTone(Tone tone)
         {
@@ -224,7 +246,7 @@ namespace ClankLab
             if (k < 0 && Tones.Count-FactoryCount >= CustomLimit) throw new InvalidOperationException(UiText.Pick("The preset list is full. Replace an existing user preset.", "Места для новых пресетов нет. Замените существующий."));
             if (k < 0) Tones.Add(tone); else Tones[k] = tone;
         }
-        public static Preferences Load(string path)
+        public static Preferences Load(string path,bool migrating=false)
         {
             Preferences p = new Preferences();
             if (!File.Exists(path)) return p;
@@ -251,7 +273,7 @@ namespace ClankLab
                 string[] s = e.InnerText.Split(',');
                 // 1.4's thirteenth value was the retired impact switch, never a click level.
                 bool preClick=s.Length==12 || s.Length==13;
-                if (name.Length < 1 || name.Length > 42 || (!preClick && s.Length != 14 && s.Length != 23 && s.Length != Tone.Dials.Length)) continue;
+                if (name.Length < 1 || name.Length > 42 || (!preClick && !Tone.ValidLength(s.Length))) continue;
                 int[] v = new int[preClick ? 12 : s.Length];
                 bool ok = true;
                 for (int i = 0; i < v.Length; ++i)
@@ -262,17 +284,21 @@ namespace ClankLab
                 if(preClick && string.Equals(name,Tone.ClickName,StringComparison.OrdinalIgnoreCase)) conflict=Tone.ClickName;
                 if(s.Length<=14 && string.Equals(name,Tone.StudioName,StringComparison.OrdinalIgnoreCase)) conflict=Tone.StudioName;
                 if(s.Length<=23 && string.Equals(name,Tone.VoiceName,StringComparison.OrdinalIgnoreCase)) conflict=Tone.VoiceName;
+                if(s.Length<=31 && string.Equals(name,Tone.MachineName,StringComparison.OrdinalIgnoreCase)) conflict=Tone.MachineName;
                 if(conflict!=null)
                 {
+                    bool selected=string.Equals(p.Preset,name,StringComparison.OrdinalIgnoreCase);
                     int suffix=1;
                     do { name=conflict+" ("+(suffix++)+")"; }
                     while(!names.Add(name));
+                    if(selected)p.Preset=name;
                 }
                 if (p.Tones.FindIndex(0,p.FactoryCount,
                     t=>string.Equals(t.Name,name,StringComparison.OrdinalIgnoreCase))>=0) continue;
                 if (p.Tones.Count-p.FactoryCount>=CustomLimit) break;
                 p.AddTone(new Tone(name,v));
             }
+            if(migrating && el.GetAttribute("version")!="1.9")p.Preset=Tone.VoiceName;
             return p;
         }
         public void Save(string path)
@@ -283,7 +309,7 @@ namespace ClankLab
                 using (var w = XmlWriter.Create(temp, new XmlWriterSettings { Encoding = new UTF8Encoding(false), Indent = true }))
                 {
                     w.WriteStartElement("clank");
-                    w.WriteAttributeString("version","1.9");
+                    w.WriteAttributeString("version","2.0");
                     w.WriteAttributeString("language", Russian ? "ru" : "en");
                     w.WriteAttributeString("driver",Driver); w.WriteAttributeString("input",Input);
                     w.WriteAttributeString("output",Output); w.WriteAttributeString("preset",Preset);

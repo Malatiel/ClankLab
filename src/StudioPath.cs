@@ -34,10 +34,10 @@ namespace ClankLab
         public double Low,Mid,High;
         public double Aligned {get{return Low+Mid+High;}}
 
-        public StudioPath(int sampleRate)
+        public StudioPath(int sampleRate,int lowHz=180)
         {
             rate=sampleRate;
-            bass.Init(rate,180);
+            bass.Init(rate,lowHz);
             treble.Init(rate,1500);
             match.Set(rate,1500,Math.Sqrt(.5),3);
             growl.Set(rate,980,.88,2);

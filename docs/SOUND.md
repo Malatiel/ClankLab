@@ -1,8 +1,26 @@
-# How ClankLab 1.9 brings out the string attack
+# How ClankLab brings out the string attack
 
 [Русская версия](SOUND.ru.md)
 
 ClankLab works with the sound the pickups deliver to the interface. It preserves the fundamental and brings out the upper mids. Version 1.4 used synthesized pulses and resonators. Both have since been removed. When the input contains very little fret noise, boosting frequencies alone cannot recreate the string striking a fret.
+
+## Steel Machine
+
+In ClankLab 2.1.1 for Windows, **Clank** and **Click** take their sound directly from the clean upper band. Increasing **Drive blend** changes the body of the note while both accents stay out of the saturator and cabinet.
+
+Try the same note twice in bypass. On the second stroke, angle the pick slightly toward the body so the string briefly touches the frets. [Nolly explains the technique in URM EP151 at 1:43:03](https://urm.academy/ep151-nolly-getgood-ermin-hamidovic/). He also [describes keeping low frequencies out of the drive and blending the clean bass back in](https://www.notreble.com/buzz/2012/12/20/getting-heavier-an-interview-with-peripherys-adam-nolly-getgood/). Those are useful starting points for the K5. The exact settings for Nolly’s *The Bad Thing* playthrough are unknown.
+
+1. **Input and split.** The optional pickup pair and booster feed a rumble filter and an input compressor. The compressor uses 12 ms attack and 95 ms release. The factory ratio of 4:1 and the low crossover at 300 Hz draw on [Nolly’s studio example](https://www.nailthemix.com/periphery-nolly-getgood-bass-tones-di). Phase-matched fourth-order Linkwitz–Riley filters split the signal at 300 Hz and 1.5 kHz. Each clean band has its own fixed compressor. The low band stays clean throughout.
+2. **Attack.** The factory preset runs **Clank** (150% at 3.4 kHz, 20 ms decay) and **Click** (100% at 4.7 kHz) in parallel. To catch a quieter repeat while the previous note rings, a second detector looks for a short dip followed by renewed energy in at least two of three bands. It compares roughly 12 ms of the clean signal with two successive 1.5 ms windows for the dip and rise. This changes the gain of the actual string sound without adding a pulse or sample. [Klapuri’s paper](https://doi.org/10.1109/ICASSP.1999.757494) describes how relative changes in level can reveal note onsets.
+3. **Parallel drive.** Brightness shapes the mids and highs before soft saturation. [Players using active pickups](https://www.talkbass.com/threads/darkglass-adam.1492650/page-23) inspired **Pre-drive trim**, which adjusts the level entering the saturator. The drive stage uses four interpolated samples and a triangular decimation filter. A high-pass filter reduces low difference tones in the nonlinear contribution.
+4. **8×10 cabinet.** A short symmetric FIR filter approximates the upper roll-off of an [SVT-810E, page 4](https://ampeg.com/data/6/0a020a40928b60e325cf91092/application/pdf/Quick%20Start%20Guide%20-%20English%20.pdf#page=4). Only the drive path passes through this filter. The clean bands and accents are delayed to match it. No external model or cabinet recording is needed.
+5. **Blend and output.** The factory preset uses **35% Drive**, **−12 dB Pre-drive trim** and **85% 8×10 cabinet**. **Drive blend** mixes 35% of this path with 65% of the clean mids and highs. The clean low band and attack accents are added separately. The six-band EQ applies +1, −2, −4, +2, +4 and +3 dB from low to high, followed by master trim and limiting. Earlier profiles keep the 4×10 cabinet option. The **F4** comparison is independent of Machine.
+
+The [ADAM manual](https://www.darkglass.com/pages/aggressively-distorting-advanced-machine-manual) and [block diagram on page 4](https://manuals.plus/m/41551597da9f668a567c6f0bfc6cbf742e457b5c10df0b877946f218bf045dc6_optim.pdf#page=4) illustrate the parallel routing. The EQ curve draws on [one player’s Engine 2 settings](https://www.tone3000.com/tones/darkglass-adam-bass-25457). ClankLab uses its own filters, compressor timing and saturation curve.
+
+[MachineTests](../tests/MachineTests.cs) compares the preset with both accents on and off using a short, decaying 5 kHz tone over a sustained 40 Hz note. It measures the first 20 ms separately from the tail. [MachineAttackTests](../tests/MachineAttackTests.cs) checks a quieter second stroke 75 ms later, sustained partials, and isolation from the drive path. The extra detector ignores recurring dips less than 40 ms apart to reduce false accents on a ringing string. The primary detectors continue to respond throughout.
+
+For a listening test, [compare repeated notes with and without the drive path](QUICKSTART.md#try-steel-machine). A custom Machine preset saved in 2.0 keeps its knob positions but uses the new attack processing.
 
 ## Why the click spans several frequencies
 

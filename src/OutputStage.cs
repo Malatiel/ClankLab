@@ -103,7 +103,9 @@ namespace ClankLab
             // Processor already slews these controls. Scale the response in dB
             // instead of crossfading two copies with different phase shifts.
             for(int i=0;i<eq.Length;i++) eq[i].Tune(dial[15+i]*dial[22]);
-            for(int i=0;i<cabinet.Length;i++) cabinet[i].Tune(CabinetDb[i]*dial[21]);
+            // Machine has its own cabinet before the parallel blend.
+            double depth=dial[21]*(1-dial[31]);
+            for(int i=0;i<cabinet.Length;i++) cabinet[i].Tune(CabinetDb[i]*depth);
         }
 
         public double Tick(double sample)

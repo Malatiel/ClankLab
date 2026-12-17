@@ -62,23 +62,34 @@ namespace ClankLab
             }
         }
         static readonly RectangleF LanguageButton=R(648,19,92,43);
-        RectangleF ComparisonButton { get {return comparing?R(697,92,215,38):R(519,321,155,34);} }
+        RectangleF ComparisonButton { get {return comparing?R(697,92,215,38):R(549,321,164,34);} }
+        static readonly RectangleF MachineTab=R(424,321,119,34), MachineSwitch=R(884,381,188,36);
         static readonly RectangleF LoadModelButton=R(467,92,216,38), MatchButton=R(54,606,238,44),
             CompareAButton=R(28,328,524,183), CompareBButton=R(568,328,524,183);
         static readonly RectangleF[] Buttons={
             R(941,19,151,43),R(807,19,122,43),R(752,19,43,43),
             R(28,92,42,38),R(76,92,339,38),R(421,92,42,38),R(475,92,119,38),
             R(725,92,45,38),R(773,92,45,38),R(825,92,87,38),R(925,92,167,38),R(606,92,107,38),
-            R(28,321,121,34),R(155,321,153,34),R(790,321,164,34),R(962,321,130,34),
-            R(314,321,197,34),R(362,380,172,36),R(902,380,172,36)
+            R(28,321,83,34),R(117,321,114,34),R(730,321,224,34),R(962,321,130,34),
+            R(237,321,181,34),R(362,380,172,36),R(902,380,172,36)
         };
         static readonly RectangleF[] Panels={R(28,368,428,357),R(472,368,302,357),R(790,368,302,357)};
         static readonly int[] DialOrder={0,2,12,1,3,13, 4,5,6,7, 8,9,10,11};
         static readonly int[] EqOrder={15,16,17,18,19,20,21};
         static readonly int[] VoiceOrder={23,24,25,26,27,28};
+        static readonly int[] MachineOrder={8,33,34,6,7,21,32};
         static readonly RectangleF[] VoicePanels={R(28,368,524,357),R(568,368,524,357)};
         const int SliderTop=462, SliderBottom=654;
         static bool IsSlider(int k){return k>=15 && k<=20;}
+        RectangleF ControlArea(int k)
+        {
+            if(page!=TonePage.Machine)return DialArea(k);
+            return R(42+148*Array.IndexOf(MachineOrder,k),480,148,143);
+        }
+        string DialName(int k)
+        {
+            return k==21 && MachineEnabled ? UiText.Pick("8×10 cabinet","Кабинет 8×10") : Tone.Dials[k].Name;
+        }
         static RectangleF DialArea(int k)
         {
             if(IsSlider(k))return R(85+(k-15)*112,421,112,292);
@@ -99,6 +110,7 @@ namespace ClankLab
         void Chip(Graphics g,int id,string text,bool active=false)
         {
             RectangleF r=id==LanguageHit?LanguageButton:id==CompareHit?ComparisonButton:
+                id==MachineTabHit?MachineTab:id==MachineSwitchHit?MachineSwitch:
                 id==LoadModelHit?LoadModelButton:id==MatchHit?MatchButton:Buttons[id];
             bool accent=id==0 || active;
             Color color=(id==0 && engine!=null)?Danger:id==10?Amber:id==11?Violet:Mint;
@@ -119,7 +131,7 @@ namespace ClankLab
             Txt(g,"ClankLab",72,10,147,55,31,Light,true);
             Line(g,Border,1,223,26,223,55);
             Txt(g,UiText.Pick("BASS PROCESSOR","БАСОВЫЙ ПРОЦЕССОР"),234,21,132,20,11,Faint,true);
-            Txt(g,UiText.Pick("STANDALONE","ПРИЛОЖЕНИЕ")+"    /    1.9.2",234,41,132,17,10,Faint);
+            Txt(g,UiText.Pick("STANDALONE","ПРИЛОЖЕНИЕ")+"    /    "+Program.Version,234,41,132,17,10,Faint);
             bool playing=engine!=null;
             Dot(g,playing?Mint:Faint,371,40,4);
             string status=playing?(engine.Status??UiText.Pick("Starting…","Запуск…")):
@@ -148,7 +160,8 @@ namespace ClankLab
         {
             Box(g,R(28,150,654,158),Card,Border,12);
             Txt(g,UiText.Pick("ATTACK BANDS","ПОЛОСЫ АТАКИ"),46,159,137,28,12,Light,true);
-            Txt(g,Current[6]==0?UiText.Pick("Drive off","Без перегруза"):UiText.Pick("Drive on","С перегрузом"),185,159,129,28,14,Current[6]==0?Mint:Faint);
+            bool driven=Current[6]>0 && (!MachineEnabled || Current[32]>0);
+            Txt(g,driven?UiText.Pick("Drive on","С перегрузом"):UiText.Pick("Drive off","Без перегруза"),185,159,129,28,14,driven?Faint:Mint);
             Dot(g,Current[0]>0?Amber:Faint,330,173,4);
             Txt(g,Tone.Dials[0].Name+"   "+(Current[0]>0?Tone.Dials[1].Format(Current[1]):UiText.Pick("off","выкл.")),340,159,139,28,15,Current[0]>0?Amber:Faint,true);
             Dot(g,Current[12]>0?Sky:Faint,492,173,4);
@@ -169,7 +182,7 @@ namespace ClankLab
             float baseline=Graph.Bottom-7, height=61f*level/Tone.Dials[click?12:0].Max;
             int hz=processor==null?prefs.Rate:actualRate;
             double pole=Math.Tan(Math.PI*center/hz);
-            bool split=Current[14]==1;
+            bool split=MachineEnabled || Current[14]==1;
             double q=click?ClickPath.Q:split?StudioPath.FocusQ:.85;
             PointF[] curve=new PointF[260];
             for(int i=0;i<curve.Length;++i)
@@ -245,10 +258,16 @@ namespace ClankLab
         {
             Chip(g,12,UiText.Pick("Attack","Атака"),page==TonePage.Attack);
             Chip(g,13,UiText.Pick("Equalizer","Эквалайзер"),page==TonePage.Eq);
-            Chip(g,16,UiText.Pick("Pickups and booster   P","Датчики и бустер   P"),page==TonePage.Voice);
+            Chip(g,16,UiText.Pick("Pickups & booster   P","Датчики и бустер   P"),page==TonePage.Voice);
+            Chip(g,MachineTabHit,"Machine   M",page==TonePage.Machine);
             Chip(g,CompareHit,UiText.Pick("Compare NAM   F4","Сравнить NAM   F4"));
-            Txt(g,"4×10   "+Tone.Dials[21].Format(Current[21]),677,321,105,34,13,Current[21]>0?Violet:Faint,true,2);
-            Chip(g,14,UiText.Pick("Three bands","Три полосы")+"   "+SwitchState(Current[14]==1),Current[14]==1);
+            if(MachineEnabled)
+            {
+                RectangleF r=Buttons[14];
+                Dot(g,Mint,r.X+8,r.Y+17,4);
+                Txt(g,UiText.Pick("Machine   /   300 Hz · 1.5 kHz","Machine   /   300 Гц · 1,5 кГц"),r.X+15,r.Y,r.Width-15,r.Height,14,Mint,true,1);
+            }
+            else Chip(g,14,UiText.Pick("Three bands","Три полосы")+"   "+SwitchState(Current[14]==1),Current[14]==1);
             Chip(g,15,"EQ   "+SwitchState(Current[22]==1),Current[22]==1);
         }
         void Knobs(Graphics g)
@@ -267,10 +286,10 @@ namespace ClankLab
         }
         void Knob(Graphics g,int k,Color c)
         {
-            RectangleF r=DialArea(k); float x=r.X+r.Width/2,y=r.Y+71;
+            RectangleF r=ControlArea(k); float x=r.X+r.Width/2,y=r.Y+71;
             Dial d=Tone.Dials[k]; int val=Current[k];
             bool hot=hover==20+k||drag==k;
-            Txt(g,d.Name,r.X,r.Y+2,r.Width,26,15,hot?c:Light,true,1);
+            Txt(g,DialName(k),r.X,r.Y+2,r.Width,26,15,hot?c:Light,true,1);
             float a=(float)(val-d.Min)/(d.Max-d.Min);
             float sweep=270*a; double angle=(135+sweep)*Math.PI/180;
             RectangleF arc=R(x-37,y-37,74,74);
@@ -318,6 +337,54 @@ namespace ClankLab
                     UiText.Pick("At 0 dB, the mid frequency has no effect on the tone.","При 0 дБ частота середины не влияет на звук."),x,670,w,30,14,Faint);
             }
         }
+        void MachinePanel(Graphics g)
+        {
+            bool on=MachineEnabled;
+            bool compress=on && Current[33]>0 && Current[8]>0;
+            bool parallel=on && Current[32]>0;
+            Box(g,R(28,368,1064,357),Card,Border,12);
+            Txt(g,"Steel Machine",46,379,190,39,22,Light,true);
+            Chip(g,MachineSwitchHit,"Machine   "+SwitchState(on)+"    Shift+M",on);
+            if(on)
+            {
+                int blend=Current[32];
+                Txt(g,UiText.Pick("Clean   ","Чистый   ")+(100-blend)+"%",246,381,172,36,15,Sky,true,2);
+                Txt(g,UiText.Pick("Drive path   ","Драйв   ")+blend+"%",702,381,167,36,15,Amber,true);
+                float split=686-252*blend/100f;
+                if(blend<100)Line(g,Sky,6,434,399,split,399);
+                if(blend>0)Line(g,Amber,6,split,399,686,399);
+                if(blend>0 && blend<100)Line(g,Card,3,split,395,split,403);
+            }
+            else Txt(g,UiText.Pick("For the factory sound, select K5 · Steel Machine in the preset menu.",
+                "Для заводского звучания выберите в списке пресет K5 · Steel Machine."),246,381,620,36,15,Faint,false,1);
+            Line(g,Border,1,46,430,1074,430);
+            Line(g,Border,1,338,443,338,707);
+            Txt(g,"01",46,437,32,36,13,Sky,true);
+            Txt(g,UiText.Pick("Compression","Компрессия"),78,436,250,36,18,Light,true);
+            Txt(g,"02",358,437,32,36,13,Amber,true);
+            Txt(g,UiText.Pick("Parallel drive","Параллельный перегруз"),390,436,430,36,18,Light,true);
+            if(on)Txt(g,UiText.Pick("UPPER BANDS   /   > 300 Hz","ВЕРХНИЕ ПОЛОСЫ   /   > 300 Гц"),825,438,248,35,13,Amber,true,2);
+            foreach(int k in MachineOrder)
+            {
+                Color ink=k==8 || k==33?Sky:k==21?Violet:Amber;
+                if(!on && k>=32)ink=Faint;
+                Knob(g,k,ink);
+            }
+            Line(g,Border,1,46,635,320,635);
+            Line(g,Border,1,358,635,1074,635);
+            string input=compress?UiText.Pick("Before the split","До разделения полос"):
+                UiText.Pick("Input compressor off","Входной компрессор выключен");
+            Txt(g,on?input:UiText.Pick("Low band only","Только нижняя полоса"),46,644,281,30,16,on&&!compress?Faint:Sky,true);
+            Txt(g,on?UiText.Pick("Clean bands use fixed compression.","Чистые полосы сжимаются отдельно."):
+                UiText.Pick("Ratio requires Machine.","Степень доступна в Machine."),46,674,281,29,14,Faint);
+            string drive=parallel?UiText.Pick("Clean low end and string attack","Чистый низ и атака струны"):
+                UiText.Pick("Clean bands only","Только чистые полосы");
+            Txt(g,on?drive:UiText.Pick("Machine off","Machine выключен"),358,644,716,30,16,parallel?Amber:Faint,true);
+            Txt(g,on?UiText.Pick("Drive blend mixes the upper bands. Mix on the Attack page controls the entire effect.",
+                "«Доля драйва» меняет баланс верхних полос. «Смесь» на панели «Атака» действует на весь эффект."):
+                UiText.Pick("Drive, Brightness and the 4×10 cabinet still control your regular tone.",
+                "Перегруз, яркость и кабинет 4×10 по-прежнему действуют на обычный звук."),358,674,716,29,14,Faint);
+        }
         void Equalizer(Graphics g)
         {
             bool on=Current[22]==1;
@@ -352,7 +419,7 @@ namespace ClankLab
             Line(g,Border,1,808,414,1074,414);
             Knob(g,21,Violet);
             Line(g,Border,1,808,608,1074,608);
-            Txt(g,UiText.Pick("Speaker voicing","Окраска динамиков"),803,621,276,26,15,Light,true,1);
+            Txt(g,MachineEnabled?UiText.Pick("Drive path only","Только ветвь драйва"):UiText.Pick("Speaker voicing","Окраска динамиков"),803,621,276,26,15,Light,true,1);
             Txt(g,UiText.Pick("0% bypasses the cabinet","0% выключает кабинет"),803,648,276,25,14,Faint,false,1);
             Txt(g,UiText.Pick("Independent of the EQ","Работает независимо от EQ"),803,673,276,25,14,Faint,false,1);
         }
@@ -413,7 +480,8 @@ namespace ClankLab
             if(visible.Right>690 && visible.Bottom>145 && visible.Top<315) Meters(g);
             if(!comparing && visible.Bottom>319 && visible.Top<360)ToneBar(g);
             if(!comparing && visible.Bottom>365 && visible.Top<730) {
-                if(page==TonePage.Voice)VoicePanel(g);
+                if(page==TonePage.Machine)MachinePanel(g);
+                else if(page==TonePage.Voice)VoicePanel(g);
                 else if(page==TonePage.Eq)Equalizer(g);
                 else Knobs(g);
             }
@@ -423,8 +491,12 @@ namespace ClankLab
             Txt(g,info,28,732,406,28,14,Mint,true);
             Txt(g,HelpText(),28,757,1067,24,14,Faint);
             if(comparing)return;
-            Txt(g,UiText.Pick("Space   Bypass    /    E   Attack & EQ    /    T   Three bands    /    Q   EQ    /    F2   Audio    /    F1   Help",
-                "Пробел   Обход    /    E   Атака и EQ    /    T   Три полосы    /    Q   EQ    /    F2   Аудио    /    F1   Справка"),440,732,654,28,13,Faint,false,2);
+            string shortcuts=MachineEnabled || page==TonePage.Machine?
+                UiText.Pick("Space   Bypass    /    E   Attack & EQ    /    Shift+M   Machine    /    Q   EQ    /    F2   Audio    /    F1   Help",
+                    "Пробел   Обход    /    E   Атака и EQ    /    Shift+M   Machine    /    Q   EQ    /    F2   Аудио    /    F1   Справка"):
+                UiText.Pick("Space   Bypass    /    E   Attack & EQ    /    T   Three bands    /    Q   EQ    /    F2   Audio    /    F1   Help",
+                    "Пробел   Обход    /    E   Атака и EQ    /    T   Три полосы    /    Q   EQ    /    F2   Аудио    /    F1   Справка");
+            Txt(g,shortcuts,440,732,654,28,13,Faint,false,2);
         }
     }
 }

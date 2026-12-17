@@ -2,7 +2,7 @@ using System;
 
 namespace ClankLab
 {
-    // Detect on the input, apply a dynamic peak to the complete blend.
+    // Detection and the signal being accented can follow different routes.
     internal sealed class ClickPath
     {
         public const double Q=2.3;
@@ -27,19 +27,19 @@ namespace ClankLab
             sense.Set(rate,hz,Q,2);
             boost.Set(rate,hz,Q,2);
         }
-        public double Tick(double input,double blend,double peak)
+        public double Tick(double input,double source,double peak,double repeat=0)
         {
             double level=Math.Abs(sense.Tick(cut.Tick(input)));
             fast+=fastStep*(level-fast);
             slow+=slowStep*(fast-slow);
             double floor=.000045+.001*peak;
             double rise=2.2*(fast-1.6*slow-floor)/(.00017+fast);
-            double target=Math.Max(0,Math.Min(1,rise));
+            double target=Math.Max(repeat,Math.Min(1,rise));
             Punch+=(target-Punch)*(target>Punch ? attack : release);
             if(Punch<.00001) Punch=0;
             // For this unity-peak band-pass H, Re(H) = |H|². With fixed g >= 0
             // the response 1 + gH cannot cut. Extra phase shifts belong only in the detector.
-            return boost.Tick(blend)*Punch;
+            return boost.Tick(source)*Punch;
         }
     }
 
