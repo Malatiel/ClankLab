@@ -68,6 +68,9 @@ Allomorph trained this profile on simulated signals from a 34-inch active bass w
 
 [Read the compatibility and backup guide](firmware/blackbox/README.md) before installing. Save your presets and the factory recovery package. Installation requires a local OpenPocket installer with the version check from PR #35. The [BlackBox 1.9 pre-release](https://github.com/Malatiel/ClankLab/releases/tag/blackbox-v1.9) has separate firmware and source archives.
 
+Testing on a BlackBox V20? Share first-boot results, audio observations, or
+problems in the [BlackBox V20 testing and feedback discussion](https://github.com/Malatiel/ClankLab/discussions/1).
+
 Use the footswitches to compare **25 · CLANK DRY** (clean reference), **26 · CLANK A** (Contour) and **27 · CLANK B** (Pair + Booster).
 
 <details>
