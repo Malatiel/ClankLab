@@ -14,7 +14,7 @@ namespace ClankLab
             {
                 f.ClientSize=new Size(W,H);
                 var version=typeof(MainWindow).Assembly.GetName().Version;
-                Verify(version==new Version(2,1,1,0) && f.Text.Contains(version.ToString(3)),
+                Verify(version==new Version(2,6,0,0) && f.Text.Contains(version.ToString(3)),
                     "Windows assembly and title match the release");
                 Verify(f.engine==null && f.side==1 && !f.Modified &&
                     f.MachineEnabled && f.page==TonePage.Machine,"Machine B opens silently on its own page");

@@ -18,7 +18,7 @@ namespace ClankLab
                 f.ClientSize=new Size(W,H);
                 Verify(f.engine==null && f.side==1 && p.Preset==Tone.VoiceName && !f.Modified &&
                     f.page==TonePage.Voice,"open pickup and booster B without starting audio");
-                Verify(f.Current.Length==35 && f.Current[31]==0 && f.Current[6]==0 && f.Current[11]==-24 &&
+                Verify(f.Current.Length==58 && f.Current[35]==0 && f.Current[31]==0 && f.Current[6]==0 && f.Current[11]==-24 &&
                     f.Current[29]==1 && f.Current[30]==1,"clean voice with both modules enabled");
                 if(preview) Snapshot(f,Path.Combine(scratch,"voice.png"));
                 // The Drive knob is shared with the Machine panel even when Machine is off.
@@ -77,6 +77,7 @@ namespace ClankLab
         {
             TestLanguage(scratch,preview);
             TestMachinePanel(scratch,preview);
+            TestRiffPanel(scratch,preview);
             var p=new Preferences{Driver="ASIO", Input="Focusrite USB ASIO"};
             TestVoicePanel(p,scratch,preview);
             p.Preset=Tone.ClickName;
@@ -85,7 +86,7 @@ namespace ClankLab
                 f.ClientSize=new Size(W,H);
                 f.DoButton(8);
                 Verify(f.engine==null && f.side==1 && p.Preset==Tone.StudioName && !f.Modified,"studio pair startup");
-                Verify(f.Current.Length==35 && f.Current[31]==0 && f.Current[14]==1 && f.Current[22]==1 && f.Current[6]==0 &&
+                Verify(f.Current.Length==58 && f.Current[35]==0 && f.Current[31]==0 && f.Current[14]==1 && f.Current[22]==1 && f.Current[6]==0 &&
                     f.Current[11]==-24,"studio route and safe output level");
                 if(preview) Snapshot(f,Path.Combine(scratch,"preview.png"));
                 var msg=new Message();
@@ -120,7 +121,7 @@ namespace ClankLab
                 Verify(f.Current[22]==0 && f.Current[14]==0 && f.Modified,"EQ and crossover off");
                 f.DoButton(7);
                 Verify(f.side==0 && p.Preset==Tone.ClickName && !f.Modified,"reference A");
-                Verify(f.Current.Length==35 && f.Current[31]==0 && f.Current[0]==140 && f.Current[1]==2800 && f.Current[2]==100 &&
+                Verify(f.Current.Length==58 && f.Current[35]==0 && f.Current[31]==0 && f.Current[0]==140 && f.Current[1]==2800 && f.Current[2]==100 &&
                     f.Current[3]==32 && f.Current[5]==85 && f.Current[6]==0 && f.Current[7]==85 &&
                     f.Current[11]==-24 && f.Current[12]==95 && f.Current[13]==5000,"clean click settings");
                 for(int i=14;i<23;i++)Verify(f.Current[i]==0,"legacy routing "+i);
@@ -141,7 +142,7 @@ namespace ClankLab
                 f.DoButton(7);
                 f.LoadTone(p.Tones.FindIndex(t=>t.Name==Tone.DefaultName));
                 Verify(f.side==0 && p.Preset==Tone.DefaultName && !f.Modified,"preserved A");
-                Verify(f.Current.Length==35 && f.Current[31]==0 && f.Current[0]==100 && f.Current[1]==2800 && f.Current[2]==100 &&
+                Verify(f.Current.Length==58 && f.Current[35]==0 && f.Current[31]==0 && f.Current[0]==100 && f.Current[1]==2800 && f.Current[2]==100 &&
                     f.Current[3]==42 && f.Current[5]==25 && f.Current[6]==0 && f.Current[7]==85 &&
                     f.Current[11]==-24 && f.Current[12]==0,"clean attack settings");
                 int[] a=(int[])f.Current.Clone();
@@ -249,7 +250,7 @@ namespace ClankLab
                 migrated=Preferences.LoadCurrent(collision,previous,legacy);
                 int[] imported=migrated.Tones.Find(t=>t.Name=="Saved").Values;
                 Verify(migrated.Input=="device14" && migrated.Buffer==128 && migrated.Preset==Tone.VoiceName &&
-                    imported.Length==35 && imported[31]==0 && imported[7]==20 && imported[11]==-9 && imported[12]==0 &&
+                    imported.Length==58 && imported[35]==0 && imported[31]==0 && imported[7]==20 && imported[11]==-9 && imported[12]==0 &&
                     imported[13]==5000,"prefer 1.4 and discard its retired flag");
                 const string v15="<clank version='1.5' driver='ASIO' input='device15' channel='1' buffer='256'>"+
                     "<tone name='Saved'>50,2250,78,56,1,44,31,20,32,80,-85,-9</tone>"+
@@ -266,7 +267,7 @@ namespace ClankLab
                 var saved=Preferences.LoadCurrent(collision,recent,previous,legacy);
                 Verify(saved.Preset=="New" && saved.Tones.Find(t=>t.Name=="New").Values[7]==85 &&
                     saved.Tones.Find(t=>t.Name=="New").Values[12]==95 && saved.Tones.Find(t=>t.Name=="New").Values[13]==5000 &&
-                    saved.Tones.Find(t=>t.Name=="Saved").Values.Length==35 && File.ReadAllText(recent)==v15 &&
+                    saved.Tones.Find(t=>t.Name=="Saved").Values.Length==58 && File.ReadAllText(recent)==v15 &&
                     File.ReadAllText(previous)==v14 && File.ReadAllText(legacy)==before,"independent settings and click");
 
                 const string v16="<clank version='1.6' driver='MME' input='device16' output='monitor16' "+
@@ -278,7 +279,7 @@ namespace ClankLab
                     migrated.Channel==0 && migrated.Rate==44100 && migrated.Buffer==512 &&
                     migrated.Preset==Tone.VoiceName && migrated.Tones.Count==migrated.FactoryCount+1,
                     "prefer 1.6 audio settings and start on the new B");
-                int[] expected={135,2925,78,56,1,44,31,20,32,80,-85,-9,73,4250,0,0,0,0,0,0,0,0,0,60,37,2,70,1500,3,0,0,0,55,1,-6};
+                int[] expected={135,2925,78,56,1,44,31,20,32,80,-85,-9,73,4250,0,0,0,0,0,0,0,0,0,60,37,2,70,1500,3,0,0,0,55,1,-6,0,-22,0,250,0,750,0,15,15000,0,0,0,0,0,0,0,0,0,0,0,60,0,0};
                 Verify(System.Linq.Enumerable.SequenceEqual(migrated.Tones.Find(t=>t.Name=="Saved").Values,expected),
                     "keep all fourteen custom controls during 1.6 migration");
                 const string data="135,2925,78,56,1,44,31,20,32,80,-85,-9,73,4250";
@@ -299,7 +300,7 @@ namespace ClankLab
                         "<tone name='"+Tone.VoiceName+" (1)'>"+data18+"</tone></clank>";
                     File.WriteAllText(v18File,v18);
                     migrated=Preferences.LoadCurrent(v19File,v18File,v17File,v16File);
-                    int[] expected18={135,2925,78,56,1,44,31,20,32,80,-85,-9,73,4250,1,-1,2,-3,4,-5,6,37,1,60,37,2,70,1500,3,0,0,0,55,1,-6};
+                    int[] expected18={135,2925,78,56,1,44,31,20,32,80,-85,-9,73,4250,1,-1,2,-3,4,-5,6,37,1,60,37,2,70,1500,3,0,0,0,55,1,-6,0,-22,0,250,0,750,0,15,15000,0,0,0,0,0,0,0,0,0,0,0,60,0,0};
                     Verify(migrated.Preset==Tone.VoiceName && migrated.Input=="device18" && migrated.Buffer==256 &&
                         migrated.Tones.Count==migrated.FactoryCount+2 &&
                         System.Linq.Enumerable.SequenceEqual(migrated.Tones.Find(t=>t.Name==Tone.VoiceName+" (2)").Values,expected18) &&
@@ -310,12 +311,12 @@ namespace ClankLab
                     migrated.AddTone(new Tone("Saved",custom));
                     migrated.Save(v19File);
                     saved=Preferences.LoadCurrent(v19File,v18File,v17File,v16File,recent,previous,legacy);
-                    Verify(saved.Preset=="Saved" && Path.GetFileName(Preferences.FileName)=="settings-2.0.xml" &&
-                        File.ReadAllText(v19File).Contains("version=\"2.0\"") && File.ReadAllText(v16File)==v16 &&
+                    Verify(saved.Preset=="Saved" && Path.GetFileName(Preferences.FileName)=="settings-2.6.xml" &&
+                        File.ReadAllText(v19File).Contains("version=\"2.6\"") && File.ReadAllText(v16File)==v16 &&
                         File.ReadAllText(v17File)==v17 && File.ReadAllText(v18File)==v18 &&
                         System.Linq.Enumerable.SequenceEqual(saved.Tones.Find(t=>t.Name=="Saved").Values,
-                            System.Linq.Enumerable.Concat(custom,new[]{0,55,1,-6})),
-                        "2.0 preserves all 31 controls and leaves 1.8, 1.7 and 1.6 unchanged");
+                            System.Linq.Enumerable.Concat(custom,new[]{0,55,1,-6,0,-22,0,250,0,750,0,15,15000,0,0,0,0,0,0,0,0,0,0,0,60,0,0})),
+                        "2.6 preserves all 31 controls and leaves 1.8, 1.7 and 1.6 unchanged");
                     using(var f=new MainWindow(saved))
                     {
                         Verify(f.side==1 && f.Current[21]==37 && !f.Modified,"restore custom B with cabinet");
@@ -391,6 +392,9 @@ namespace ClankLab
                 AudioChecks(args[0]);
                 bool preview=Array.IndexOf(args,"--preview")>=0;
                 MainWindow.TestPanel(args[0],preview);
+                MainWindow.TestShapeUi(args[0],preview);
+                MainWindow.TestMonitorUi(args[0],preview);
+                MainWindow.TestDropUi(args[0],preview);
                 Console.WriteLine("PASS  Window, presets A/B, navigation, graph, DPI geometry, silent startup");
                 NamFileTests.Run(args[0]);
                 NamWaveNetTests.Run();
@@ -416,17 +420,32 @@ namespace ClankLab
         }
         static void AudioChecks(string dir)
         {
+            DropTests.Run(dir);
+            MonitorTests.Run(dir);
+            ShapeTests.Run(dir);
+            RiffTransportTests.Run();
+            RiffWaveTests.Run(dir);
+            RiffRenderTests.Run();
+            RiffDemoTests.Run(dir);
             MachineTests.Run(dir);
             MachineAttackTests.Run();
             StudioTests.Run();
-            VoiceTests.Run();
+            VoiceTests.Run(dir);
             OutputStageTests.Run();
             AttackTests.Run();
             SignalTests.Run(dir);Console.WriteLine("PASS  DSP, limits, dynamics, streaming, XML presets");
             AsioTests.Run();Console.WriteLine("PASS  ASIO layout, channels, conversion, double buffers");
             WaveTests.Run();Console.WriteLine("PASS  WinMM channels, full PCM16 round trip, absent device");
             Benchmark(Tone.VoiceName);
+            Benchmark(Tone.PairIIName);
             Benchmark(Tone.MachineName);
+            Benchmark(Tone.PunchName);
+            Benchmark(Tone.EdgeName);
+            Benchmark(Tone.StageName);
+            Benchmark(Tone.MonitorName);
+            Benchmark(Tone.PunchDIName);
+            Benchmark(Tone.PunchCleanName);
+            Benchmark(Tone.BrokenMidName);
         }
         static void Benchmark(string name)
         {

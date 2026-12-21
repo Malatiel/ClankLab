@@ -4,6 +4,83 @@
 
 ClankLab works with the sound the pickups deliver to the interface. It preserves the fundamental and brings out the upper mids. Version 1.4 used synthesized pulses and resonators. Both have since been removed. When the input contains very little fret noise, boosting frequencies alone cannot recreate the string striking a fret.
 
+## Drop A on Windows 2.6
+
+These are ClankLab voicings inspired by the EQ settings of Punchy Clean and Broken Mids. No audio from the reference plug-in was available for matching. All three use the existing pickup pair, clean booster, 4:1 compressor at −18 dBFS, three bands and adaptive attack. The low band stays out of the drive circuit. Only Drive changes between Punch DI and Punch Clean. The unprocessed take is always available through **Save DI**.
+
+| Preset | Drive | Grunt | 250 Hz | 1 kHz | 5 kHz |
+| --- | --- | --- | --- | --- | --- |
+| Punch DI | 0% | Flat | −8 dB | +7 dB | −4 dB |
+| Punch Clean | 28% | Flat | −8 dB | +7 dB | −4 dB |
+| Broken Mid | 46% | Boost | −12 dB | +6 dB | −5 dB |
+
+The table gives graphic EQ settings. Clank at 3.35 kHz and Click at 4 kHz respond to the start of the note before the 5 kHz low-pass. The cabinet is off. The fixed 21 Hz input filter stays active. We left the extra low cut off because a 63 Hz second-order high-pass in ClankLab would attenuate 27.5 Hz by about 14.6 dB.
+
+**A0** models the lowest string tuned to 27.5 Hz at the 37-inch reference scale. The standard **A** still models 55 Hz on a 35.5-inch scale. At 37 mm pickup spacing the A0 delay is 0.716 ms. The choice applies to the whole input, even when playing a different string.
+
+[DropTests](../tests/DropTests.cs) measures the fundamental of separate steady tones at 44.1 kHz and 48 kHz. At a peak input of 0.025, excluding the common output trim, Punch DI and Punch Clean give −0.91 dB at 27.5 Hz and +2.41 dB at 55 Hz. Broken Mid gives −0.40 and +0.37 dB respectively. Loud notes can trigger more compression.
+
+### BlackBox V20 port notes
+
+At 44.1 kHz the A0 delay needs samples 31 and 32 positions back. The current firmware writes before reading in a 32-sample ring. The host test uses 64 floats (256 bytes) and checks the fractional delay against the desktop version at 25, 37 and 65 mm. Keep the existing 16/17 taps for standard A in the legacy preset.
+
+[MonitorTests](../tests/MonitorTests.cs) checks mono processing in 64-sample blocks and tests the output EQ separately with fixed single-precision coefficients. For Punch DI and Punch Clean, use the state-variable form at 65 and 125 Hz to reduce rounding error. The other active bands and the 5 kHz low-pass use biquads. These Windows tests leave the firmware unchanged. The full V20 port, resource usage and hardware performance are unverified.
+
+## Steel Pedal and Steel Phones on Windows 2.5
+
+These are ClankLab settings for a clean attack. Both presets use the pickup pair, clean booster, 20% parallel compression at −21 dB, adaptive three-band processing, Clank at 2.8 kHz and Click at 4.9 kHz. Drive is zero. On the Monitor page **Attack** and **Grunt** shape the treble and bass going into saturation only. The Attack knob on the main page still controls how much the string ring follows each note.
+
+After blending, **Pedal** skips both legacy cabinets. **Headphones** uses one two-way model in their place. Three bell filters shape the response at 90 Hz, 375 Hz and 1.9 kHz. A 7.4 kHz low-pass feeds complementary bands split at 3 kHz. Tweeter starts at 70%. Moving it from 0% to 100% changes 5 kHz by about 8 dB and 80 Hz by less than 0.04 dB. **Original** keeps the previous cabinet routing.
+
+Both presets then apply −3 dB at 250 Hz and +2 dB at 1.5 kHz, followed by the nine-band EQ. The two EQ layouts store separate settings. The nine bell filters have Q 1.4 and a ±12 dB range.
+
+| Hz | 32 | 65 | 125 | 250 | 500 | 1000 | 2000 | 3500 | 5000 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| dB | 0 | +1 | 0 | 0 | −2 | +1 | +2 | +5 | +3 |
+
+At 44.1 kHz, the test adds one rising partial at a time to a sustained 100 Hz tone. These are changes relative to **Pair + Booster** during the first 10 ms of that partial. The result depends on the input.
+
+| Preset | 2.8 kHz | 3.5 kHz | 5 kHz | 10 kHz |
+| --- | --- | --- | --- | --- |
+| Steel Pedal | +1.91 dB | +5.48 dB | +3.55 dB | −1.10 dB |
+| Steel Phones | +2.29 dB | +5.40 dB | +2.65 dB | −9.22 dB |
+
+### BlackBox V20 preparation
+
+[MonitorTests](../tests/MonitorTests.cs) compares mono processing in 64-sample blocks with a continuous render at 44.1 kHz. A separate test checks a fixed output stage using single-precision filters. The eight active EQ filters need 224 bytes for coefficients and state. The headphone model adds 120 bytes. These counts exclude the rest of the signal path, buffers, program code and platform overhead. Both checks run on Windows. The V20 firmware still needs a separate port, build and hardware test.
+
+## Shape on Windows 2.4
+
+The **S** panel adds parallel input compression and output filters to the existing signal path. **Clean Punch** and **Mid Edge** are ClankLab voicings. Both use the pickup pair, clean booster, three bands and adaptive attack. Drive, cabinet and gate are off. No external model or impulse response is required.
+
+| Control | Clean Punch | Mid Edge |
+| --- | --- | --- |
+| Input compressor threshold and blend | −22 dB, 36% | −21 dB, 20% |
+| Low mids | 250 Hz, −3 dB | 325 Hz, −5 dB |
+| High mids | 750 Hz, +2 dB | 1,500 Hz, +4 dB |
+| Clank and Click | 2,525 and 4,900 Hz | 2,825 and 5,000 Hz |
+| High cut | 8,400 Hz | 6,000 Hz |
+
+The recorder and gate detector read the original input. After the pickup pair and booster, a 4:1 compressor follows a copy of the signal with 14 ms attack and 105 ms release. **Comp blend** mixes the two signals before the attack and drive stages. There is no automatic makeup gain. The low-band and Machine compressors retain their own controls.
+
+The two swept bell filters (Q = 1) follow the six fixed EQ bands after mixing. The high-pass and low-pass filters come last before output trim and limiting. Each is a second-order Butterworth filter. Both presets leave the extra low cut off because the existing input path already rolls off below 21 Hz. **Q** bypasses all output EQ and cut filters together. Setting **Comp blend** to zero bypasses the parallel compressor separately.
+
+In the [synthetic test](../tests/ShapeTests.cs) at 48 kHz, Mid Edge measured +3.01 dB at 1.5 kHz and −5.46 dB at 10 kHz relative to Clean Punch on sustained tones. On a weak 2.8 kHz partial over a 100 Hz note, the first 10 ms measured +0.91 dB relative to the original Pair + Booster. Use a recorded DI to compare the same stroke on your own bass.
+
+## Pair + Booster II on Windows 2.3
+
+Press **F6** to hear the two factory presets without editing either slot. **1** selects the original Pair + Booster. **2** selects II. Both have Drive, compression, cabinet and gate off. The output trim is −24 dB on both. For independent renders with matched RMS levels, use **Export → Pair + Booster vs II**.
+
+II shifts the booster mid bell from 1,500 to 1,100 Hz at +3 dB, shifts Clank from 2,800 to 2,400 Hz, and reduces Click from 95% to 85% at 5 kHz. These are ClankLab settings. For background on the role of the midrange in a full mix, see [Adam Getgood on mixing In Solitude, pp. 163–167](https://www.researchgate.net/publication/394366502_04_Adam_%27Nolly%27_Getgood).
+
+**Adaptive attack** on the pickup panel links three changes in the three-band path. Older presets open with it off. Steel Machine retains its own attack path.
+
+1. A separate detector listens to the input before pickup modeling. Its envelope eases the second pickup tap from 60% depth toward 30% during a strong transient. Depth returns toward the knob setting as the note rings out. The 0.4 ms smoothing and the Clank decay control this transition.
+2. The upper band feeds the repeat detector described below. A confirmed repeat can reopen Clank and Click while a previous note is still ringing. Legato playing or very short dips can still escape detection.
+3. If the fast Click envelope exceeds 5% of the input peak plus 0.0004, the ratio of that threshold to the envelope reduces the extra Click target. The original sound stays in the blend. The detector adds no lookahead, impulse or sample.
+
+On the [first 10 ms test](../tests/VoiceTests.cs) at 48 kHz, II relative to the original measured +2.15 dB at 900 Hz, +0.77 dB at 2 kHz and −1.96 dB at 5 kHz. A sustained 100 Hz tone changed by +0.012 dB. In the [ringing repeat test](../tests/MachineAttackTests.cs), the second 5 kHz burst arrives 75 ms later at a quarter of the first amplitude. Relative to each preset with its accents disabled, the second burst gained 1.59 dB in the original and 6.09 dB in II at zero offset. These are synthetic inputs. The result on an instrument depends on the strings, pickups and playing technique.
+
 ## Steel Machine
 
 In ClankLab 2.1.1 for Windows, **Clank** and **Click** take their sound directly from the clean upper band. Increasing **Drive blend** changes the body of the note while both accents stay out of the saturator and cabinet.

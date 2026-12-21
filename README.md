@@ -4,7 +4,7 @@ English · [Русский](README.ru.md)
 
 ClankLab is a real-time bass guitar effects processor for modern metal. It brings out the metallic clank at the start of each note while keeping the low end clean. The attack comes from your strings, with no added clicks or samples.
 
-**[Download 2.1.1 for Windows x64](https://github.com/Malatiel/ClankLab/releases/download/windows-v2.1.1/ClankLab-2.1.1-Windows-x64.zip)** · [Release notes and checksums](https://github.com/Malatiel/ClankLab/releases/tag/windows-v2.1.1) · [Experimental BlackBox V20 firmware](#blackbox-v20)
+**[Download 2.6.0 for Windows x64](https://github.com/Malatiel/ClankLab/releases/download/windows-v2.6.0/ClankLab-2.6.0-Windows-x64.zip)** · [Release notes and checksums](https://github.com/Malatiel/ClankLab/releases/tag/windows-v2.6.0) · [Experimental BlackBox V20 firmware](#blackbox-v20)
 
 The standalone app runs on Windows x64 with .NET Framework 4.8. Connect your bass through **ASIO** or **Windows MME**. The three presets below work without a DAW, plug-ins or downloaded models. They were tuned on an Ibanez K5 and can be used with other basses.
 
@@ -14,11 +14,49 @@ The standalone app runs on Windows x64 with .NET Framework 4.8. Connect your bas
 | **B · K5 · Pair + Booster** | A modeled pickup pair and clean booster EQ add definition to the mids. Start here if you use your own overdrive. |
 | **K5 · Steel Machine** | Parallel distortion on the mids and highs. The low band and attack stay clean. Windows only. |
 
-![ClankLab 2.1.1 on Windows with Pair + Booster in slot B and drive off](docs/windows.png)
+## Drop A in Windows 2.6
+
+ClankLab 2.6 includes 18 factory presets. Three are voiced for the low A on a five-string bass. **Punch DI** shapes your signal for an external overdrive with internal Drive at 0%. **Punch Clean** adds light drive to the same signal. **Broken Mid** uses stronger saturation and a deeper cut at 250 Hz. The older **Clean Punch** is still available.
+
+Record a clean take with **R** or open a mono WAV. Loop the selected riff with **F5** and switch between A and B. **Export → Pair + Booster → Punch DI → Punch Clean → Broken Mid** renders four factory tones in a single WAV at matched RMS levels. **Save DI** keeps the original unprocessed recording.
+
+All three start in **Pedal** mode with the cabinet off. Press **P** to see the **A0** pickup reference at 27.5 Hz. It sets the modeled pickup delay and leaves the pitch unchanged. [Drop A measurements and BlackBox notes](docs/SOUND.md)
+
+![ClankLab 2.6.0 with Punch Clean and the A0 reference on the EQ page](docs/drop.png)
+
+## Compare the Steel outputs
+
+Loop a clean bass take with **F5**. Load **K5 · Pair + Booster** in A and **K5 · Steel Phones** in B. For a second comparison, load **K5 · Steel Pedal** in A. The two Steel presets share the same attack, compression and EQ at zero Drive. Only the cabinet changes.
+
+Press **C** for output settings. **Headphones** uses a two-way cabinet with adjustable Tweeter. **Pedal** bypasses the virtual cabinets for a real amp and cab. **Original** restores the preset's previous cabinet controls. The audio device stays the same. Press **E** to open the EQ and select **6** or **9** bands.
+
+**Export → Mid Edge → Steel Pedal → Steel Phones** renders one WAV at matched RMS levels using factory settings. The clean recording and both live slots stay intact. These presets are currently Windows-only. [Signal path and measurements](docs/SOUND.md)
+
+![ClankLab 2.6.0 with Steel Phones selected and the Monitor panel open](docs/monitor.png)
+
+## Compare Clean Punch and Mid Edge
+
+Loop a clean recording with **F5**. Select **A** and load **K5 · Clean Punch** for a rounder attack. Select **B** and load **K5 · Mid Edge** for a more pronounced metallic attack. Both leave Drive and the cabinet off. Press **S** to adjust parallel compression, midrange and cut filters. [Signal path and settings](docs/SOUND.md)
+
+**Export → Pair + Booster → Clean Punch → Mid Edge** renders the selected passage three times in one WAV with matched RMS levels. It uses factory settings and leaves your A/B slots intact.
+
+## Compare Pair + Booster and Pair + Booster II
+
+On a fresh install, slot B starts with the original **K5 · Pair + Booster**. You can compare both versions on the same recorded performance.
+
+1. Start audio and select **B · K5 · Pair + Booster**. Press **R** to record the clean input while hearing B. Press **R** again to finish, then **Save DI** to keep the full take. If you already have a clean riff, use **Open WAV**.
+2. Drag across the waveform to select a passage and press **F5** to loop it. Press **F6** to compare the two factory presets.
+3. Press **1** for the original or **2** for **Pair + Booster II**. The loop keeps playing. Listen for the softer stroke after a hard note and the ring as it fades. **Space** toggles the dry reference. **F6** returns to your A/B slots with your edits intact.
+
+Both presets keep Drive at 0%. II shifts the booster mids to 1.1 kHz and Clank to 2.4 kHz. Its adaptive mode reduces the pickup pair’s effect during the attack, helps bring out repeated notes and tames sharp highs.
+
+**Export → Pair + Booster vs II** creates one RMS-matched WAV with the original first, a half-second pause, then II. You can also export the current preset or the existing four-track **Demo set**. [Recording and export guide](docs/QUICKSTART.md#record-a-clean-riff-and-try-different-presets)
+
+![ClankLab 2.6.0 looping a test signal through Pair + Booster](docs/windows.png)
 
 ## First session on Windows
 
-1. Unzip the download and run `ClankLab-2.1.1.exe`. Press **F3** to switch between English and Russian. Monitoring stays off until you press **Start**.
+1. Run `ClankLab.exe` from your build or the versioned EXE from the unpacked download. Press **F3** to switch between English and Russian. Monitoring stays off until you press **Start**.
 2. Turn down the headphone volume. Connect your bass to an instrument input and plug in your headphones. Turn off direct monitoring so you hear only the app.
 3. Press **F2** and choose your device and the mono input connected to the bass (**1** or **2**). For ASIO, start with a **128-sample** buffer. For Windows MME, select your headphone output as well. Click **Apply**, then **Start**.
 4. Play a few hard notes. Aim for peaks around **−12 to −6 dBFS** on the input meter. If you see **INPUT CLIPPING**, reduce the input gain on your device. Then raise the headphone volume gradually.
@@ -37,7 +75,10 @@ Both factory presets use **0% Drive**, no compression and **−24 dB** output tr
 | --- | --- |
 | **P** | Open the pickup and booster controls |
 | **E** | Switch between Attack and Equalizer |
-| **Q** | Toggle the six-band output EQ |
+| **6 / 9** | Choose the EQ layout on the Equalizer page |
+| **Q** | Toggle the selected EQ, swept mids and cut filters |
+| **S / C** | Open Shape or Monitor |
+| **R / F5** | Record the clean input or loop a take |
 | **T** | Toggle the three-band split outside Steel Machine |
 | **L** | Solo the attack accents and the high end of the drive |
 | **Esc** | Stop monitoring |
@@ -90,7 +131,7 @@ From the repository root, run the following in PowerShell on 64-bit Windows with
 .\build.ps1 -Test
 ```
 
-To include your personal model in the tests, run `.\build.ps1 -Test -NamModelPath "path\to\Dingwall Bridge.nam"` with the path to your copy. To open the comparison at startup, place that copy at `%LOCALAPPDATA%\ClankLab\Models\Dingwall Bridge.nam` and launch `ClankLab-2.1.1.exe --compare`.
+To include your personal model in the tests, run `.\build.ps1 -Test -NamModelPath "path\to\Dingwall Bridge.nam"` with the path to your copy. To open the comparison at startup, place that copy at `%LOCALAPPDATA%\ClankLab\Models\Dingwall Bridge.nam` and launch `ClankLab.exe --compare`.
 
 The build produces `bin\ClankLab.exe` using the Framework64 C# compiler, with warnings treated as errors. Use `-OutDir` for the application directory, `-Scratch` for a test directory, and `-Preview` to render the interface. The tests use synthetic signals to check the DSP, A/B presets, peak limiting, ASIO and MME routing, and the interface. Listening tests and end-to-end latency measurements require a connected interface.
 

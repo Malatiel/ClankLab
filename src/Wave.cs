@@ -139,10 +139,7 @@ namespace ClankLab
                         write++;
                         prime = false;
                     }
-                    // Different hardware clocks can drift. Never overwrite an active
-                    // output header or let a slow sink accumulate unbounded latency.
-                    if ((output.Buffers[write]->Flags & InQueue) != 0) break;
-                    process(dry, wet, count);
+                    if (!ProcessBlock(process, dry, wet, count, output.Buffers[write]->Flags)) break;
                     if (stopping) return;
                     output.Write(write, wet, count);
                     write = (write + 1) % Slots;
@@ -152,6 +149,13 @@ namespace ClankLab
                 if (unchecked(now - lastInput) > 2500 || unchecked(now - lastOutput) > 2500)
                     throw new InvalidOperationException(UiText.Pick("The Windows MME device is not responding. Check its connection.", "Нет ответа от аудиоустройства Windows MME. Проверьте подключение."));
             }
+        }
+
+        internal static bool ProcessBlock(AudioProcess process, float[] dry, float[] wet, int count, uint outputFlags)
+        {
+            // The input clock drives recording. A busy output can only skip monitoring.
+            process(dry, wet, count);
+            return (outputFlags & InQueue) == 0;
         }
 
         internal static void Decode(short* pcm, int count, int channels, int channel, float[] mono)

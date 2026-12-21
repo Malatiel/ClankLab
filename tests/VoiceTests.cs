@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Linq;
 
 namespace ClankLab
 {
@@ -100,14 +102,14 @@ namespace ClankLab
         }
 
         // Measure the first 10 ms after a weak upper partial appears over a sustained low tone.
-        static double AttackPower(int rate,int hz,string name)
+        internal static double AttackPower(int rate,int hz,string name,double strength=.006324555)
         {
             int start=rate/10,n=rate/100;
             var x=new float[start+n]; var y=new float[x.Length];
             for(int i=0;i<x.Length;++i)
             {
                 x[i]=(float)(.2*Math.Min(1,20.0*i/rate)*Math.Sin(2*Math.PI*100*i/rate));
-                if(i>=start) x[i]+=(float)(.006324555*Math.Min(1,500.0*(i-start)/rate)*Math.Sin(2*Math.PI*hz*(i-start)/rate));
+                if(i>=start) x[i]+=(float)(strength*Math.Min(1,500.0*(i-start)/rate)*Math.Sin(2*Math.PI*hz*(i-start)/rate));
             }
             var p=new Processor(rate,Tone.Factory().Find(t=>t.Name==name).Values,false);
             p.Process(x,y,x.Length);
@@ -121,8 +123,53 @@ namespace ClankLab
             return re*re+im*im;
         }
 
-        public static void Run()
+        static void PairPresets(string scratch)
         {
+            int[] legacy={140,2800,100,32,0,85,0,85,0,100,-85,-24,95,5000,1,0,0,-2,2,2,1,0,1,60,37,2,70,1500,3,1,1,0,55,1,-6};
+            var tones=Tone.Factory();
+            var original=tones.Find(t=>t.Name==Tone.VoiceName).Values;
+            var next=tones.Find(t=>t.Name==Tone.PairIIName).Values;
+            Check(original.Take(35).SequenceEqual(legacy) && original[35]==0,"original Pair controls");
+            Check(next[1]==2400 && next[12]==85 && next[27]==1100 && next[6]==0 && next[35]==1,"Pair II controls");
+            string path=Path.Combine(scratch,Guid.NewGuid().ToString("N")+".xml");
+            string previous=path+".old";
+            string xml="<clank version='2.0' preset='"+Tone.PairIIName+"' language='ru'><tone name='"+
+                Tone.PairIIName+"'>"+string.Join(",",legacy)+"</tone></clank>";
+            try
+            {
+                File.WriteAllText(previous,xml);
+                var settings=Preferences.LoadCurrent(path,previous);
+                Check(settings.Russian && settings.Preset==Tone.PairIIName+" (1)" &&
+                    settings.Tones.Find(t=>t.Name==settings.Preset).Values.SequenceEqual(original),"2.2 custom name collision");
+                settings.AddTone(new Tone("adaptive",next));
+                settings.Save(path);
+                Check(Preferences.Load(path).Tones.Find(t=>t.Name=="adaptive").Values.SequenceEqual(next) &&
+                    File.ReadAllText(previous)==xml,"adaptive roundtrip and original file untouched");
+            }
+            finally { File.Delete(path); File.Delete(previous); }
+            foreach(int rate in new[]{44100,48000})
+            {
+                var bass=new float[rate/2];
+                for(int i=0;i<bass.Length;i++)bass[i]=(float)(.2*Math.Sin(2*Math.PI*100*i/rate));
+                var a=RiffRender.Process(bass,bass.Length,rate,original);
+                var b=RiffRender.Process(bass,bass.Length,rate,next);
+                Check(a.SequenceEqual(RiffRender.Process(bass,bass.Length,rate,legacy)),"35-control legacy render");
+                double low=10*Math.Log10(b.Skip(rate/4).Sum(x=>(double)x*x)/a.Skip(rate/4).Sum(x=>(double)x*x));
+                Check(Math.Abs(low)<.1,"low end changed");
+                foreach(int hz in new[]{900,2000,4000,5000})
+                {
+                    double change=10*Math.Log10(AttackPower(rate,hz,Tone.PairIIName)/AttackPower(rate,hz,Tone.VoiceName));
+                    Console.WriteLine("PAIR II  {0} Hz, 100 Hz sustain {1:F3} dB, {2} Hz attack vs original {3:F2} dB",rate,low,hz,change);
+                    Check(hz==900?change>1:hz==2000?change>0:hz==4000?Math.Abs(change)<1.5:change< -1,"attack balance "+hz);
+                }
+                double sharp=10*Math.Log10(AttackPower(rate,5000,Tone.PairIIName,.08)/AttackPower(rate,5000,Tone.VoiceName,.08));
+                Check(sharp< -3,"strong high-frequency attack needs more restraint than a quiet one");
+            }
+        }
+
+        public static void Run(string scratch)
+        {
+            PairPresets(scratch);
             foreach(int rate in new[]{32000,44100,48000,96000,192000}) { Geometry(rate); Routing(rate); }
             Reference(false); Reference(true);
             var b=Tone.Factory().Find(t=>t.Name==Tone.VoiceName).Values;

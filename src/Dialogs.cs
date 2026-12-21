@@ -125,8 +125,8 @@ namespace ClankLab
             output.Enabled=!asio; panel.Enabled=asio && input.Items.Count>0;
             note.Text=asio ?
                 UiText.Pick(
-                    "Scarlett Solo 3rd Gen\nSelect Focusrite USB ASIO and input 2. Turn INST on and Direct Monitor off. If you hear clicks, increase the buffer size.",
-                    "Scarlett Solo 3-го поколения\nВыберите Focusrite USB ASIO и вход 2. Включите INST, отключите Direct Monitor. Если слышны щелчки, увеличьте буфер.") :
+                    "Select the physical bass input. Disable direct monitoring. The interface supplies the sample rate. Increase the buffer size if you hear dropouts.",
+                    "Выберите физический вход баса. Отключите прямой мониторинг. Частоту задаёт устройство. Если звук прерывается, увеличьте буфер.") :
                 UiText.Pick(
                     "Windows fallback mode with higher latency.\nSelect your headphones as the output. Use input 1 for a mono device. The minimum block is about 10 ms.",
                     "Резервный режим Windows с повышенной задержкой.\nВыберите наушники для вывода. Для моноустройства используйте вход 1. Минимальный блок около 10 мс.");
@@ -136,8 +136,8 @@ namespace ClankLab
                     "Устройства не найдены. Проверьте драйвер, подключите карту и снова откройте настройки. Можно переключить аудиодрайвер выше.");
             else if(input.SelectedIndex<0 || output.SelectedIndex<0)
                 note.Text=UiText.Pick(
-                    "Select the connected interface manually. ClankLab requires an explicit selection when a device is missing. For the Scarlett Solo 3rd Gen, use input 2.",
-                    "Выберите подключённую карту вручную. Программа не подставляет другой микрофон или колонки вместо отсутствующего устройства. Для Scarlett Solo 3-го поколения используйте вход 2.");
+                    "Select your device manually. ClankLab requires an explicit selection when a device is missing.",
+                    "Выберите устройство вручную. Программа не подставляет другой микрофон или колонки вместо отсутствующего устройства.");
         }
     }
 }

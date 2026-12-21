@@ -12,6 +12,16 @@ namespace ClankLab
 
         public static void Run()
         {
+            var transport=new RiffTransport(48000,new Processor(48000,Tone.Factory()[0].Values,false));
+            var input=new[]{.3f,.4f};
+            var output=new float[2];
+            transport.Record();
+            Check(!WaveEngine.ProcessBlock(transport.Process,input,output,2,0x10),"do not overwrite queued audio");
+            Check(WaveEngine.ProcessBlock(transport.Process,input,output,1,0),"free output accepts the next block");
+            var take=transport.Stop();
+            Check(take.Length==3 && take.Samples[1]==.4f && take.Samples[2]==.3f,
+                "a busy output does not drop the recorded input block");
+
             // Different left/right data makes an accidental stereo sum easy to detect.
             short[] stereo = { 16384, -32768, 0, 32767, -16384, 0 };
             float[] mono = { 0, 0, 0.25f };

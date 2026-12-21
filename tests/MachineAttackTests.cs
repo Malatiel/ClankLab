@@ -74,7 +74,8 @@ namespace ClankLab
             // the measurement isolates the response to the weaker second hit.
             double on=Level(Render(rate,machine,both),Render(rate,machine,first),rate,second,rate/50,5000);
             double plain=Level(Render(rate,off,both),Render(rate,off,first),rate,second,rate/50,5000);
-            Console.WriteLine("MACHINE  weak repeat at {0} Hz, ringing={1}, shift {2}, accents vs off {3:F2} dB",rate,ringing,offset,on-plain);
+            Console.WriteLine("{0}  weak repeat at {1} Hz, ringing={2}, shift {3}, accents vs off {4:F2} dB",
+                machine[31]==1?"MACHINE":machine[35]==1?"PAIR II":"PAIR",rate,ringing,offset,on-plain);
             return on-plain;
         }
 
@@ -146,10 +147,20 @@ namespace ClankLab
             var tones=Tone.Factory();
             int[] contour=tones.Find(t=>t.Name==Tone.StudioName).Values;
             int[] machine=tones.Find(t=>t.Name==Tone.MachineName).Values;
+            int[] original=tones.Find(t=>t.Name==Tone.VoiceName).Values;
+            int[] pair=tones.Find(t=>t.Name==Tone.PairIIName).Values;
             double worst=double.PositiveInfinity,weakest=double.PositiveInfinity;
             foreach(int rate in new[]{44100,48000})
             {
                 weakest=Math.Min(weakest,Repeat(rate,machine,false));
+                double before=Repeat(rate,original,true);
+                if(Repeat(rate,pair,false)<12)throw new InvalidOperationException("Pair II: isolated attack lost");
+                for(int j=0;j<4;j++)
+                {
+                    double recovered=Repeat(rate,pair,true,(int)Math.Round(j*rate/8000.0));
+                    if(!(recovered>before+3 && recovered>=6))
+                        throw new InvalidOperationException("Pair II: weak repeated attack lost under a ringing note");
+                }
                 for(int j=0;j<4;j++)
                     weakest=Math.Min(weakest,Repeat(rate,machine,true,(int)Math.Round(j*rate/8000.0)));
                 var bass=Bass(rate);
@@ -172,6 +183,7 @@ namespace ClankLab
             {
                 CleanReturn(rate,machine);
                 SustainedPartials(rate,machine);
+                SustainedPartials(rate,pair);
                 ModulatedSustain(rate);
             }
         }

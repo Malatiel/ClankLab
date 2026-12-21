@@ -84,12 +84,13 @@ internal sealed class Voice {
     double rate,center,gain;
 
     // Travelling-wave approximation: v = 2 L f0. String choice is manual.
-    // 65 mm on open B at 192 kHz still needs fewer than 216 samples.
+    // Drop A uses the longest string. Even 65 mm at 192 kHz fits in 242 samples.
 #if !__cplusplus
     public
 #endif
     static double Transit(double mm,double index)
     {
+        if(index==5)return .001*mm/(2*.0254*37*27.5);
         double hz=index==0?30.867706:index==1?41.203445:index==2?55.0:index==3?73.416192:97.998859;
         return .001*mm/(2*.0254*(37-.75*index)*hz);
     }

@@ -14,7 +14,7 @@ namespace ClankLab
         static int[] Preset()
         {
             Tone t=Tone.Factory().Find(v=>v.Name=="K5 · Steel Machine");
-            Check(t!=null && t.Values.Length==35 && t.Values[31]==1,"missing independent factory route");
+            Check(t!=null && t.Values.Length==58 && t.Values[35]==0 && t.Values[31]==1,"missing independent factory route");
             return t.Values;
         }
 

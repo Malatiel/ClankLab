@@ -14,7 +14,7 @@ namespace ClankLab
 {
     internal static class Program
     {
-        internal const string Version="2.1.1";
+        internal const string Version="2.6.0";
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [STAThread] static void Main(string[] args)
         {
@@ -24,7 +24,9 @@ namespace ClankLab
             Preferences pref;
             try {
                 string path=Preferences.FileName,folder=Path.GetDirectoryName(path);
-                pref=Preferences.LoadCurrent(path,Path.Combine(folder,"settings-1.9.xml"),
+                pref=Preferences.LoadCurrent(path,Path.Combine(folder,"settings-2.5.xml"),
+                    Path.Combine(folder,"settings-2.4.xml"),Path.Combine(folder,"settings-2.3.xml"),
+                    Path.Combine(folder,"settings-2.0.xml"),Path.Combine(folder,"settings-1.9.xml"),
                     Path.Combine(folder,"settings-1.8.xml"),Path.Combine(folder,"settings-1.7.xml"),
                     Path.Combine(folder,"settings-1.6.xml"),Path.Combine(folder,"settings-1.5.xml"),
                     Path.Combine(folder,"settings-1.4.xml"),Path.Combine(folder,"settings.xml"));
@@ -56,20 +58,33 @@ namespace ClankLab
         const int GraphHit=19, GraphDrag=-2, LanguageHit=-3;
         const int CompareHit=-4, LoadModelHit=-5, CompareAHit=-6, CompareBHit=-7, MatchHit=-8;
         const int MachineTabHit=-9, MachineSwitchHit=-10;
-        enum TonePage { Attack, Eq, Voice, Machine }
+        const int PairCompareHit=-17, AdaptiveHit=-18, ShapeTabHit=-19;
+        const int MonitorTabHit=-20, SixBandHit=-21, NineBandHit=-22, MonitorOptionHit=-23;
+        enum TonePage { Attack, Eq, Voice, Machine, Shape, Monitor }
+        enum ComparisonMode { Editor, Nam, Pair }
         enum MatchStatus { Ready, StartAudio, PlayNotes, Applied }
         TonePage page;
         bool bypass,listen;
-        readonly Tone factoryContour;
+        readonly Tone factoryContour, factoryPair, factoryPairII;
         NamModel comparisonModel;
-        bool comparing, compareNam, compareBypass;
+        ComparisonMode comparison;
+        bool comparing { get {return comparison!=ComparisonMode.Editor;} }
+        bool ComparingPair { get {return comparison==ComparisonMode.Pair;} }
+        bool compareSecond, compareBypass;
         MatchStatus matchStatus;
         Processor processor;
         int actualRate;
         IAudioEngine engine;
         int[] Current { get {return slots[side];} }
         bool MachineEnabled { get { return Current[31]==1; } }
-        int[] EffectiveValues { get { return comparing ? factoryContour.Values : Current; } }
+        bool OriginalOutput { get { return Current[54]==0; } }
+        bool NineBands { get { return Current[53]==1; } }
+        bool MonitorPreset { get { return prefs.Preset==Tone.MonitorName || prefs.Preset==Tone.StageName; } }
+        bool DropPreset { get { return prefs.Preset==Tone.PunchDIName || prefs.Preset==Tone.PunchCleanName || prefs.Preset==Tone.BrokenMidName; } }
+        int[] EffectiveValues { get {
+            if(ComparingPair)return (compareSecond?factoryPairII:factoryPair).Values;
+            return comparing ? factoryContour.Values : Current;
+        } }
         bool EffectiveBypass { get { return comparing ? compareBypass : bypass; } }
         bool Modified
         {
@@ -110,15 +125,27 @@ namespace ClankLab
             int studio=prefs.Tones.FindIndex(t=>t.Name==Tone.StudioName);
             factoryContour=prefs.Tones[studio];
             int voice=prefs.Tones.FindIndex(t=>t.Name==Tone.VoiceName);
+            factoryPair=prefs.Tones[voice];
+            factoryPairII=prefs.Tones.Find(t=>t.Name==Tone.PairIIName);
             int metal=prefs.Tones.FindIndex(t=>t.Name==Tone.DefaultName);
+            int punch=prefs.Tones.FindIndex(t=>t.Name==Tone.PunchName);
+            int edge=prefs.Tones.FindIndex(t=>t.Name==Tone.EdgeName);
             if(initial<0)initial=voice;
-            if(prefs.Tones[initial].Values[31]==1) SetPair(studio,initial,initial);
+            bool shape=initial==punch || initial==edge;
+            if(DropPreset) SetPair(voice,initial,initial);
+            else if(MonitorPreset) SetPair(edge,initial,initial);
+            else if(shape) SetPair(punch,edge,initial);
+            else if(prefs.Tones[initial].Values[31]==1) SetPair(studio,initial,initial);
+            else if(prefs.Tones[initial]==factoryPairII) SetPair(voice,initial,initial);
             else if(initial==studio || initial==voice) SetPair(studio,voice,initial);
             else if(initial==click) SetPair(click,studio,initial);
             else if(initial<2) SetPair(0,1,initial);
             else if(initial==metal || prefs.Preset=="K5 · Ровно") SetPair(metal,initial==metal?click:initial,initial);
             else SetPair(click,initial,initial);
-            if(MachineEnabled)page=TonePage.Machine;
+            if(DropPreset)page=TonePage.Eq;
+            else if(MonitorPreset)page=TonePage.Monitor;
+            else if(shape)page=TonePage.Shape;
+            else if(MachineEnabled)page=TonePage.Machine;
             else if(initial==voice || initial==studio || Current[29]==1 || Current[30]==1)page=TonePage.Voice;
             timer.Tick+=UpdateLevels;
         }
@@ -139,6 +166,8 @@ namespace ClankLab
         {
             if(engine==null || processor==null)return;
             if(engine.Error!=null) { string reason=engine.Error;StopAudio(); Warn(reason);return; }
+            if(Recording && transport.Position>=actualRate*RiffWave.MaxSeconds)FinishTransport();
+            if(Recording || Playing)Invalidate(RegionAt(RecorderArea));
             if(processor.Clip){clipTicks=36;processor.Clip=false;} else if(clipTicks>0)--clipTicks;
             Invalidate(RegionAt(R(698,149,394,160))); Invalidate(RegionAt(R(428,16,317,49)));
         }
@@ -194,19 +223,24 @@ namespace ClankLab
                     device=i.ToString(CultureInfo.InvariantCulture);
                     engine=new WaveEngine(o);
                 }
-                engine.Start(device,prefs.Channel,prefs.Rate,prefs.Buffer,Handle,delegate(int hz){
-                    actualRate=hz;
-                    processor=new Processor(hz,EffectiveValues,EffectiveBypass,!comparing && listen);
-                    if(comparing)processor.SetComparison(comparisonModel,compareNam);
-                    return processor.Process;
-                });
+                engine.Start(device,prefs.Channel,prefs.Rate,prefs.Buffer,Handle,CreateStream);
                 timer.Start();Invalidate();
             }
             catch(Exception ex){StopAudio();Warn(ex.Message+UiText.Pick("\nCheck the selected device in Audio (F2).","\nПроверьте устройство в разделе «Аудио» (F2)."));}
         }
+        AudioProcess CreateStream(int hz)
+        {
+            actualRate=hz;
+            processor=new Processor(hz,EffectiveValues,EffectiveBypass,!comparing && listen);
+            if(comparison==ComparisonMode.Nam)processor.SetComparison(comparisonModel,compareSecond);
+            transport=new RiffTransport(hz,processor);
+            return transport.Process;
+        }
         void StopAudio()
         {
             timer.Stop();
+            FinishTransport();
+            transport=null;
             IAudioEngine closing=engine;
             engine=null;
             if(closing!=null)closing.Dispose();
@@ -224,20 +258,20 @@ namespace ClankLab
             if(processor!=null)processor.Change(EffectiveValues,EffectiveBypass,!comparing && listen);
             Invalidate();
         }
-        void SetComparisonMode(bool enabled)
+        void SetComparisonMode(ComparisonMode mode)
         {
             Capture=false;drag=-1;keyFocus=-1;hover=-1;
-            comparing=enabled;
-            compareNam=false;
+            comparison=mode;
+            compareSecond=false;
             compareBypass=false;
             matchStatus=MatchStatus.Ready;
             CommitChange();
-            if(processor!=null)processor.SetComparison(enabled?comparisonModel:null,false);
+            if(processor!=null)processor.SetComparison(mode==ComparisonMode.Nam?comparisonModel:null,false);
         }
         void EnterComparison(NamModel model)
         {
             comparisonModel=model;
-            SetComparisonMode(true);
+            SetComparisonMode(ComparisonMode.Nam);
         }
         bool LoadComparison(string path)
         {
@@ -246,12 +280,12 @@ namespace ClankLab
             catch(IOException ex){Warn(UiText.Pick("Could not load the NAM model.\n","Не удалось загрузить модель NAM.\n")+ex.Message);return false;}
             catch(InvalidDataException ex){Warn(UiText.Pick("Unsupported NAM file.\n","Файл NAM не поддерживается.\n")+ex.Message);return false;}
             catch(UnauthorizedAccessException ex){Warn(UiText.Pick("Could not read the file.\n","Не удалось прочитать файл.\n")+ex.Message);return false;}
-            if(!comparing)EnterComparison(model);
+            if(comparison!=ComparisonMode.Nam)EnterComparison(model);
             else
             {
                 comparisonModel=model;
                 matchStatus=MatchStatus.Ready;
-                if(processor!=null)processor.SetComparison(model,compareNam);
+                if(processor!=null)processor.SetComparison(model,compareSecond);
                 Invalidate();
             }
             return true;
@@ -273,7 +307,7 @@ namespace ClankLab
         }
         void ToggleComparison()
         {
-            if(comparing){SetComparisonMode(false);return;}
+            if(comparing){SetComparisonMode(ComparisonMode.Editor);return;}
             if(comparisonModel!=null){EnterComparison(comparisonModel);return;}
             if(!OpenInstalledComparison())ChooseComparisonModel();
         }
@@ -294,7 +328,11 @@ namespace ClankLab
         {
             preset=n; prefs.Preset=prefs.Tones[n].Name;
             slots[side]=(int[])prefs.Tones[n].Values.Clone();
-            if(MachineEnabled)SelectPage(TonePage.Machine);
+            if(DropPreset)SelectPage(TonePage.Eq);
+            else if(MonitorPreset)SelectPage(TonePage.Monitor);
+            else if(prefs.Preset==Tone.PunchName || prefs.Preset==Tone.EdgeName)SelectPage(TonePage.Shape);
+            else if(MachineEnabled)SelectPage(TonePage.Machine);
+            else SelectPage(page);
             CommitChange();
         }
         void CopySlot()
@@ -336,12 +374,13 @@ namespace ClankLab
         void Guide()
         {
             MessageBox.Show(this,
-                UiText.Pick("1. Connect the bass to input 2 on a third-generation Scarlett Solo. Turn INST on, turn Direct Monitor off and lower the headphone volume.\n\n","1. Подключите бас к входу 2 Scarlett Solo 3-го поколения. Включите INST и отключите Direct Monitor. Убавьте громкость наушников.\n\n")+
-                UiText.Pick("2. Open Audio, select Focusrite USB ASIO, input 2 and a 128-sample buffer. The interface supplies the sample rate. Press Start. A red input meter indicates clipping.\n\n","2. В «Аудио» выберите Focusrite USB ASIO, вход 2 и 128 сэмплов. Частота берётся с карты. Нажмите «Старт». Красный цвет входа означает перегруз.\n\n")+
-                UiText.Pick("3. On first launch, compare A (K5 · Contour) and B (K5 · Pair + Booster). Pluck the same note with the same force each time. Both presets have drive off.\n\n","3. При первом запуске сравните A «K5 · Контур» и B «K5 · Пара + бустер». Ударьте по одной струне с той же силой. Перегруз в обоих пресетах выключен.\n\n")+
+                UiText.Pick("1. Connect your bass, turn direct monitoring off and lower the headphone volume.\n\n","1. Подключите бас, отключите прямой мониторинг и убавьте громкость наушников.\n\n")+
+                UiText.Pick("2. In Audio select your driver and instrument input. Start with 128 samples for ASIO. Press Start. A red input meter means clipping.\n\n","2. В «Аудио» выберите драйвер и вход баса. Для ASIO начните со 128 сэмплов. Нажмите «Старт». Красный цвет входа означает перегруз.\n\n")+
+                UiText.Pick("R records clean DI while you hear the preset. Press R again to finish. F5 loops the take. Drag on the waveform to select a region, double-click to reset. Save DI keeps the full take.\n\n","R записывает чистый вход, в наушниках звучит пресет. Ещё раз R завершает запись. F5 повторяет её по кругу. Выделите фрагмент мышью, двойной щелчок вернёт весь рифф. «Сохранить DI» сохраняет полный дубль.\n\n")+
+                UiText.Pick("3. Press F6 to compare Pair + Booster (1) with Pair + Booster II (2). F6 returns to your A/B slots. Export can save both sounds in one level-matched WAV.\n\n","3. F6 открывает сравнение «Пара + бустер» (1) и «Пара + бустер II» (2). Повторное нажатие F6 вернёт ваши слоты A/B. В «Экспорте» можно сохранить оба варианта в одном WAV с равным RMS.\n\n")+
                 UiText.Pick("4. P opens Pickups & Booster. Select the string you are playing. D switches the pickup pair and H switches the clean booster. Try them separately.\n\n","4. P открывает «Датчики и бустер». Выберите струну вручную. Модель пары работает с одним входом баса. D включает и выключает пару, H — бустер. Сравните их по отдельности.\n\n")+
                 UiText.Pick("For parallel drive, select K5 · Steel Machine in the preset menu. M opens the controls. Shift+M toggles Machine. Drive blend affects the upper bands. Mix on Attack controls the whole effect.\n\n","Для параллельного перегруза выберите пресет K5 · Steel Machine. M открывает панель, Shift+M включает и выключает Machine. «Доля драйва» действует на верхние полосы, «Смесь» на панели «Атака» — на весь эффект.\n\n")+
-                UiText.Pick("E switches between Attack and EQ. With Machine off, T splits at 180 Hz and 1.5 kHz. Q toggles the output EQ. Set cabinet to zero to switch it off.\n\n","E переключает «Атаку» и «Эквалайзер». При выключенном Machine клавиша T делит сигнал на 180 Гц и 1,5 кГц. Q включает общий EQ. Кабинет на нуле выключен.\n\n")+
+                UiText.Pick("E opens EQ. Press 6 or 9 there to select the band count. S opens Shape. Q toggles the selected EQ, mids and cuts. C opens Monitor for cabinet modes, tweeter and pre-drive settings. With Machine off, T splits at 180 Hz and 1.5 kHz.\n\n","E открывает EQ. На этой панели нажмите 6 или 9 для выбора числа полос. S открывает «Тембр». Q включает выбранный EQ, середину и срезы. C открывает «Мониторинг» с режимами кабинета, твитером и настройками перед перегрузом. При выключенном Machine клавиша T делит сигнал на 180 Гц и 1,5 кГц.\n\n")+
                 UiText.Pick("5. Drag the orange marker to tune the clank. Drag a knob up or down (hold Shift for finer changes), right-click to enter a value, or double-click to reset it to the preset value.\n\n","5. На графике перетащите оранжевый маркер лязга. Тяните ручки вверх или вниз, с Shift — точнее. Правая кнопка — ввод числа, двойной щелчок — сброс к пресету.\n\n")+
                 UiText.Pick("Space toggles bypass. L solos the attack and the high end of the drive before the EQ and cabinet. Keep the volume low in solo mode.\n\n","Пробел — обход. L — соло атаки и верха перегруза без EQ и кабинета. Не поднимайте громкость в соло.\n\n")+
                 UiText.Pick("F4 opens the NAM comparison. Press 1 for factory Contour or 2 for the loaded Dingwall Bridge model. Play a phrase and press M to match B’s level. F4 returns to your presets.\n\n","F4 открывает сравнение с NAM. 1 — заводской «Контур», 2 — загруженная модель Dingwall Bridge. Сыграйте фразу и нажмите M, чтобы выровнять громкость B. F4 возвращает к пресетам.\n\n")+
@@ -350,17 +389,25 @@ namespace ClankLab
         }
         void DoButton(int n)
         {
+            if(n<=RecordHit && n>=WaveHit){RiffAction(n);return;}
+            if(n==PairCompareHit)
+            {
+                if(comparison!=ComparisonMode.Nam)
+                    SetComparisonMode(ComparingPair?ComparisonMode.Editor:ComparisonMode.Pair);
+                return;
+            }
             if(n==CompareHit){ToggleComparison();return;}
             if(comparing)
             {
                 switch(n)
                 {
                     case CompareAHit: case CompareBHit:
-                        compareNam=n==CompareBHit;
-                        if(processor!=null)processor.SetComparison(comparisonModel,compareNam);
+                        compareSecond=n==CompareBHit;
+                        if(ComparingPair){CommitChange();return;}
+                        if(processor!=null)processor.SetComparison(comparisonModel,compareSecond);
                         Invalidate();return;
-                    case MatchHit: MatchLevels();return;
-                    case LoadModelHit: ChooseComparisonModel();return;
+                    case MatchHit: if(!ComparingPair)MatchLevels();return;
+                    case LoadModelHit: if(!ComparingPair)ChooseComparisonModel();return;
                     case 10: compareBypass=!compareBypass;CommitChange();return;
                 }
                 if(n!=LanguageHit && n!=0 && n!=1 && n!=2)return;
@@ -373,7 +420,7 @@ namespace ClankLab
                 case 4: Choose();break;
                 case 5: LoadTone((preset+1)%prefs.Tones.Count);break;
                 case 6: SaveTone();break;
-                case 7: case 8: side=n-7;prefs.Preset=prefs.Tones[preset].Name;CommitChange();break;
+                case 7: case 8: side=n-7;prefs.Preset=prefs.Tones[preset].Name;SelectPage(page);CommitChange();break;
                 case 9: CopySlot();Invalidate();break;
                 case 10: listen=false;bypass=!bypass;CommitChange();break;
                 case 11: bypass=false;listen=!listen;CommitChange();break;
@@ -381,31 +428,75 @@ namespace ClankLab
                 case 13: SelectPage(TonePage.Eq);break;
                 case 16: SelectPage(TonePage.Voice);break;
                 case MachineTabHit: SelectPage(TonePage.Machine);break;
+                case ShapeTabHit: SelectPage(TonePage.Shape);break;
+                case MonitorTabHit: SelectPage(page==TonePage.Monitor?TonePage.Eq:TonePage.Monitor);break;
+                case SixBandHit: case NineBandHit:
+                    SetDial(53,n==NineBandHit?1:0);
+                    SelectPage(TonePage.Eq);
+                    break;
                 case MachineSwitchHit: SetDial(31,1-Current[31]);break;
+                case AdaptiveHit: SetDial(35,1-Current[35]);break;
                 case 14: SetDial(14,1-Current[14]);break;
                 case 15: SetDial(22,1-Current[22]);break;
                 case 17: SetDial(29,1-Current[29]);break;
                 case 18: SetDial(30,1-Current[30]);break;
                 case LanguageHit: SwitchLanguage();break;
+                default:
+                    int option=MonitorOptionHit-n;
+                    if(page==TonePage.Monitor && option>=0 && option<MonitorOptions.Length)
+                    {
+                        keyFocus=OptionDial(option);
+                        SetDial(keyFocus,Tone.Dials[keyFocus].Min+option%3);
+                    }
+                    break;
             }
         }
-        int[] VisibleDials {get{return page==TonePage.Machine ? MachineOrder : page==TonePage.Voice ? VoiceOrder : page==TonePage.Eq ? EqOrder : DialOrder;}}
+        int[] VisibleDials
+        {
+            get
+            {
+                switch(page)
+                {
+                    case TonePage.Shape: return ShapeOrder;
+                    case TonePage.Voice: return VoiceOrder;
+                    case TonePage.Machine: return OriginalOutput?MachineOrder:MachineNoCab;
+                    case TonePage.Eq: return NineBands?EqNineOrders[Current[54]]:EqOrders[Current[54]];
+                    case TonePage.Monitor: return MonitorOrders[Current[54]];
+                    default: return DialOrder;
+                }
+            }
+        }
         int Hit(PointF pt)
         {
+            if(RecorderArea.Contains(pt))return RiffHit(pt);
             if(LanguageButton.Contains(pt))return LanguageHit;
             if(ComparisonButton.Contains(pt))return CompareHit;
             if(comparing)
             {
                 for(int i=0;i<3;i++)if(Buttons[i].Contains(pt))return i;
                 if(Buttons[10].Contains(pt))return 10;
-                if(LoadModelButton.Contains(pt))return LoadModelHit;
-                if(MatchButton.Contains(pt))return MatchHit;
+                if(!ComparingPair && LoadModelButton.Contains(pt))return LoadModelHit;
+                if(!ComparingPair && MatchButton.Contains(pt))return MatchHit;
                 if(CompareAButton.Contains(pt))return CompareAHit;
                 if(CompareBButton.Contains(pt))return CompareBHit;
                 return -1;
             }
             if(MachineTab.Contains(pt))return MachineTabHit;
+            if(ShapeTab.Contains(pt))return ShapeTabHit;
+            if(PairCompareButton.Contains(pt))return PairCompareHit;
+            if(page==TonePage.Voice && AdaptiveButton.Contains(pt))return AdaptiveHit;
             if(page==TonePage.Machine && MachineSwitch.Contains(pt))return MachineSwitchHit;
+            if(page==TonePage.Eq || page==TonePage.Monitor)
+            {
+                if(MonitorTab.Contains(pt))return MonitorTabHit;
+                if(page==TonePage.Eq)
+                {
+                    if(SixBandButton.Contains(pt))return SixBandHit;
+                    if(NineBandButton.Contains(pt))return NineBandHit;
+                }
+                else for(int i=0;i<MonitorOptions.Length;i++)
+                    if(MonitorOptions[i].Contains(pt))return MonitorOptionHit-i;
+            }
             int count=page==TonePage.Voice?Buttons.Length:17;
             for(int i=0;i<count;++i)if(Buttons[i].Contains(pt))return i;
             foreach(int i in VisibleDials)if(ControlArea(i).Contains(pt))return 20+i;
@@ -424,17 +515,24 @@ namespace ClankLab
             Dial d=Tone.Dials[k];
             SetDial(k,d.Max-(int)Math.Round((y-SliderTop)*(d.Max-d.Min)/(SliderBottom-SliderTop)));
         }
+        static string DialRange(int k)
+        {
+            Dial d=Tone.Dials[k];
+            if(k!=25 && k!=33)return d.Min+" … "+d.Max+" "+d.Unit;
+            var options=new string[d.Max-d.Min+1];
+            for(int i=d.Min;i<=d.Max;i++)options[i-d.Min]=i+" = "+d.Format(i);
+            return string.Join(", ",options);
+        }
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);Focus();PointF pt=PointOnSurface(e.Location);int n=Hit(pt);
+            if(n==WaveHit && e.Button==MouseButtons.Left){BeginSelection(pt.X,e.Clicks);return;}
             if(n>=20)
             {
                 int k=n-20;keyFocus=k;Dial d=Tone.Dials[k];Invalidate();
                 if(e.Button==MouseButtons.Right){
-                    string range=k==25?"0 = B, 1 = E, 2 = A, 3 = D, 4 = G":
-                        k==33?string.Join(", ",Array.ConvertAll(new[]{0,1,2,3,4},i=>i+" = "+d.Format(i))):d.Min+" … "+d.Max+" "+d.Unit;
                     string label=DialName(k);
-                    string s=PanelDialog.Prompt(this,label,label+" ("+range+")",Current[k].ToString());
+                    string s=PanelDialog.Prompt(this,label,label+" ("+DialRange(k)+")",Current[k].ToString());
                     int value; if(s==null)return;
                     if(int.TryParse(s,out value)&&value>=d.Min&&value<=d.Max)SetDial(k,value);
                     else Warn(UiText.Pick("Enter a whole number within the displayed range.","Введите целое число в указанном диапазоне."));
@@ -455,7 +553,8 @@ namespace ClankLab
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);PointF pt=PointOnSurface(e.Location);
-            if(drag==GraphDrag)SetHz(pt.X);
+            if(drag==WaveHit)UpdateSelection(pt.X);
+            else if(drag==GraphDrag)SetHz(pt.X);
             else if(IsSlider(drag))SetSlider(drag,pt.Y);
             else if(drag>=0)
             {
@@ -466,12 +565,24 @@ namespace ClankLab
             else
             {
                 int n=Hit(pt);if(n==hover)return;hover=n;
-                Cursor=n==14 && MachineEnabled?Cursors.Default:n>=20?Cursors.SizeNS:n==GraphHit?Cursors.SizeWE:n>=0||n<=LanguageHit?Cursors.Hand:Cursors.Default;
+                Cursor=n==14 && MachineEnabled?Cursors.Default:n>=20?Cursors.SizeNS:
+                    n==GraphHit || n==WaveHit?Cursors.SizeWE:n>=0||n<=LanguageHit?Cursors.Hand:Cursors.Default;
                 Invalidate();
             }
         }
-        protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);if(!Capture)drag=-1;}
-        protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);drag=-1;Capture=false;}
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            base.OnMouseCaptureChanged(e);
+            if(Capture)return;
+            if(drag==WaveHit)EndSelection();
+            drag=-1;
+        }
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if(drag==WaveHit)EndSelection();
+            drag=-1;Capture=false;
+        }
         protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hover=-1;Invalidate();}
         protected override void OnMouseWheel(MouseEventArgs e)
         {
@@ -481,7 +592,17 @@ namespace ClankLab
         }
         protected override bool ProcessCmdKey(ref Message msg, Keys keys)
         {
-            if(keys==Keys.F4){DoButton(CompareHit);return true;}
+            if(keys==Keys.R || keys==Keys.F5)
+            {
+                if((msg.LParam.ToInt64() & (1L<<30))==0)DoButton(keys==Keys.R?RecordHit:LoopHit);
+                return true;
+            }
+            if(keys==Keys.F6)
+            {
+                if((msg.LParam.ToInt64() & (1L<<30))==0)DoButton(PairCompareHit);
+                return true;
+            }
+            if(keys==Keys.F4 && !ComparingPair){DoButton(CompareHit);return true;}
             if(comparing)
             {
                 switch(keys)
@@ -500,7 +621,13 @@ namespace ClankLab
                 case Keys.L:DoButton(11);return true;
                 case Keys.E:DoButton(page==TonePage.Eq?12:13);return true;
                 case Keys.P:DoButton(page==TonePage.Voice?12:16);return true;
+                case Keys.Shift|Keys.P:DoButton(AdaptiveHit);return true;
                 case Keys.M:DoButton(page==TonePage.Machine?12:MachineTabHit);return true;
+                case Keys.S:DoButton(page==TonePage.Shape?12:ShapeTabHit);return true;
+                case Keys.C:DoButton(MonitorTabHit);return true;
+                case Keys.D6:case Keys.NumPad6:case Keys.D9:case Keys.NumPad9:
+                    if(page!=TonePage.Eq)return base.ProcessCmdKey(ref msg,keys);
+                    DoButton(keys==Keys.D6 || keys==Keys.NumPad6?SixBandHit:NineBandHit);return true;
                 case Keys.Shift|Keys.M:DoButton(MachineSwitchHit);return true;
                 case Keys.D:DoButton(17);return true;
                 case Keys.H:DoButton(18);return true;
@@ -526,19 +653,29 @@ namespace ClankLab
         }
         string HelpText()
         {
+            if((hover<=RecordHit && hover>=WaveHit) || drag==WaveHit)return RiffHelp();
             if(hover==LanguageHit)return UiText.Pick("Switch to Russian (F3).", "Переключить интерфейс на английский (F3).");
+            if(ComparingPair)return UiText.Pick("1   Original     /     2   Pair + Booster II     /     Space   Bypass     /     F5   Loop DI     /     F6   Back to presets",
+                "1   Оригинал     /     2   Пара + бустер II     /     Пробел   Обход     /     F5   Повтор DI     /     F6   Назад к пресетам");
+            if(hover==PairCompareHit)return UiText.Pick("Compare both factory Pair + Booster presets without changing your slots (F6).",
+                "Сравнить два заводских варианта «Пара + бустер», сохранив настройки слотов (F6).");
+            if(hover==AdaptiveHit)return "Shift+P   /   "+Tone.Dials[35].Help;
             if(comparing)return UiText.Pick("1   Factory Contour     /     2   NAM     /     Space   Bypass     /     M   Match B level     /     F4   Back to presets",
                 "1   Заводской контур     /     2   NAM     /     Пробел   Обход     /     M   Выровнять уровень B     /     F4   Назад к пресетам");
             if(hover==CompareHit)return UiText.Pick("Compare factory Contour with the Dingwall Bridge NAM model (F4).","Сравнить заводской «Контур» с моделью Dingwall Bridge NAM (F4).");
             if(listen)return UiText.Pick("FX Solo plays the clank, click and high end of the drive before the EQ and cabinet. Keep the volume low. Press L for the full signal.","Соло FX. Слышны лязг, щелчок и верх перегруза без EQ и кабинета. Не прибавляйте громкость. L вернёт полный звук.");
             if(hover==11)return UiText.Pick("Press L to hear the dynamic clank, click and high end of the drive on their own.","L выделяет динамическую часть лязга, щелчок и верх перегруза. Общая яркость в соло не слышна.");
-            if(hover==7 || hover==8)return UiText.Pick("Pluck the same note again after switching A/B. Both slots stay available until you close the window.","После переключения A/B снова ударьте по струне с той же силой. Слоты сохраняются до закрытия окна.");
-            if(hover==12||hover==13)return UiText.Pick("Press E to switch between Attack and EQ. The settings on both pages stay active.","Клавиша E переключает панели атаки и эквалайзера. Все настройки продолжают действовать.");
+            if(hover==4 && DropPreset && Current[54]==1)return UiText.Pick("Pedal mode bypasses the cabinet. Press C to choose Headphones or S to adjust mids and cuts.","В режиме «Педаль» кабинет выключен. Нажмите C, чтобы выбрать «Наушники», или S для настройки середины и срезов.");
+            if(hover==7 || hover==8)return UiText.Pick("Switch slots while playing or looping a riff. Ctrl+S saves your preset.","Меняйте слот во время игры или повтора риффа. Ctrl+S сохраняет пресет.");
+            if(hover==12||hover==13)return UiText.Pick("E switches between Attack and EQ. C opens Monitor for cabinet modes, tweeter and pre-drive settings.","E переключает «Атаку» и EQ. C открывает «Мониторинг» с режимами кабинета, твитером и настройками перед перегрузом.");
+            if(hover==MonitorTabHit)return UiText.Pick("C switches between Monitor and EQ. Output mode changes the bass tone only.","C переключает «Мониторинг» и EQ. Режим выхода меняет только звук баса.");
+            if(hover==SixBandHit || hover==NineBandHit)return UiText.Pick("Press 6 or 9 on this page to switch EQs. Both keep their settings. Q bypasses the selected EQ, mids and cuts.","На этой панели клавиши 6 и 9 меняют число полос. Оба EQ сохраняют настройки. Q отключает выбранный EQ, середину и срезы.");
             if(hover==MachineTabHit)return UiText.Pick("M opens the Machine controls. Shift+M switches the effect on or off.","M открывает панель Machine. Shift+M включает и выключает обработку.");
+            if(hover==ShapeTabHit)return UiText.Pick("S opens Shape. Adjust parallel compression at the input, then mids and cuts at the output.","S открывает «Тембр». Настройте параллельное сжатие на входе, середину и срезы на выходе.");
             if(hover==MachineSwitchHit)return Tone.Dials[31].Help;
             if(hover==14 && MachineEnabled)return UiText.Pick("Machine fixes the crossovers at 300 Hz and 1.5 kHz. Switch it off to restore your three-band setting.","В Machine полосы разделены на 300 Гц и 1,5 кГц. Выключите Machine, чтобы вернуть настройку трёх полос.");
             if(hover==14)return UiText.Pick("T splits the signal into three bands at 180 Hz and 1.5 kHz. The EQ and cabinet have separate controls.","T включает разделение на три полосы по границам 180 Гц и 1,5 кГц. Эквалайзер и кабинет включаются отдельно.");
-            if(hover==15)return UiText.Pick("Q toggles the six-band EQ after the blend. The sliders retain their settings.","Q включает шесть полос эквалайзера после смешивания. Положения ползунков сохраняются при выключении.");
+            if(hover==15)return UiText.Pick("Q toggles the selected EQ, parametric mids and cuts. The input compressor stays independent.","Q включает выбранный EQ, параметрическую середину и срезы. Входной компрессор работает отдельно.");
             if(hover==16)return UiText.Pick("P switches between Pickups & Booster and Attack. Changing pages preserves the sound.","P открывает «Датчики и бустер» и возвращает к «Атаке». Переключение панелей не меняет звук.");
             if(hover==17 || hover==18)return Tone.Dials[hover==17?29:30].Help;
             if(drag==GraphDrag||hover==GraphHit)return UiText.Pick("Drag the orange clank marker. Use Click Freq to tune the blue click band.","Перетащите оранжевый маркер лязга. Голубую полосу щелчка настройте ручкой «Част. щелчка».");
@@ -546,14 +683,22 @@ namespace ClankLab
             if(hover==10||bypass)return UiText.Pick("Bypass retains the output level and peak limiter. Press Space to switch.","Обход оставляет общую громкость и защитный лимитер. Переключение — пробел.");
             if(Current[9]==0)return UiText.Pick("Mix is at zero. Turn it up on the Attack page to hear the effect.","Смесь на нуле. Чтобы услышать обработку, увеличьте «Смесь» на панели «Атака».");
             int k=drag>=0?drag:hover>=20?hover-20:keyFocus;
-            if(k>=32 && !MachineEnabled)return UiText.Pick("Switch Machine on with Shift+M to hear this control.","Включите Machine клавишами Shift+M, чтобы услышать эту настройку.");
+            if(hover<=MonitorOptionHit && MonitorOptionHit-hover<MonitorOptions.Length)k=OptionDial(MonitorOptionHit-hover);
+            if(k==56 || k==57)
+            {
+                if(Current[6]==0)return UiText.Pick("Turn up Drive on the Attack page to hear the pre-drive settings.","Увеличьте перегруз на панели «Атака», чтобы услышать настройки перед перегрузом.");
+                if(MachineEnabled && Current[32]==0)return UiText.Pick("Turn up Drive blend on the Machine page to hear these settings.","Увеличьте «Долю драйва» на панели Machine, чтобы услышать эти настройки.");
+            }
+            if(k>=32 && k<=34 && !MachineEnabled)return UiText.Pick("Switch Machine on with Shift+M to hear this control.","Включите Machine клавишами Shift+M, чтобы услышать эту настройку.");
+            if(k>=38 && k<=43 && Current[22]==0)return UiText.Pick("The EQ is off. Press Q to hear the mids and cuts.","Эквалайзер выключен. Нажмите Q, чтобы услышать середину и срезы.");
             if(MachineEnabled)
             {
                 if(k==4)return UiText.Pick("Level of the clean low band below 300 Hz.","Уровень чистого низа до 300 Гц.");
                 if(k==8 && Current[33]==0)return UiText.Pick("The input compressor is off. Choose a ratio on the Machine page.","Входной компрессор выключен. Выберите степень сжатия на панели Machine.");
                 if(k==8)return UiText.Pick("Amount of compression before the crossover. The clean bands have separate fixed compression.","Сжатие сигнала перед разделением полос. У чистых полос отдельная фиксированная компрессия.");
                 if((k==6 || k==7 || k==21 || k==34) && Current[32]==0)return UiText.Pick("Drive blend is at zero. Turn it up on the Machine page to hear the parallel signal.","«Доля драйва» на нуле. Увеличьте её на панели Machine, чтобы услышать параллельный сигнал.");
-                if(k==6)return UiText.Pick("Saturation in the upper bands. At zero you can still hear the 8×10 cabinet.","Насыщение верхних полос. На нуле всё ещё слышна окраска кабинета 8×10.");
+                if(k==6)return OriginalOutput?UiText.Pick("Saturation in the upper bands. At zero you can still hear the 8×10 cabinet.","Насыщение верхних полос. На нуле всё ещё слышна окраска кабинета 8×10."):
+                    UiText.Pick("Saturation in the upper bands. C opens Monitor for output mode and pre-drive settings.","Насыщение верхних полос. C открывает «Мониторинг» с режимом выхода и настройками перед перегрузом.");
                 if(k==7)return UiText.Pick("Brightness of the parallel drive signal above 300 Hz.","Яркость параллельного сигнала перегруза выше 300 Гц.");
                 if(k==21)return UiText.Pick("8×10 cabinet on the drive path only. Set to zero to switch it off.","Кабинет 8×10 действует только на ветвь драйва. На нуле кабинет выключен.");
             }
@@ -562,6 +707,12 @@ namespace ClankLab
             if(k>=26 && k<=28 && Current[30]==0)return UiText.Pick("The booster is off. Turn it on to hear the Character and Mid settings.","Бустер выключен. Включите его, чтобы услышать настройки характера и середины.");
             if(k>=0&&k<Tone.Dials.Length)return Tone.Dials[k].Help;
             if(engine==null)return UiText.Pick("Connect your bass, lower headphone volume, switch Direct Monitor off and press Start.","Подключите бас. Убавьте громкость наушников, отключите Direct Monitor и нажмите «Старт».");
+            if(Recording)return UiText.Pick("Recording clean DI. Press R to finish. Changing a preset affects monitoring only.",
+                "Идёт запись чистого входа. Нажмите R для завершения. Смена пресета влияет только на мониторинг.");
+            if(Playing)return UiText.Pick("Press F6 to compare Pair + Booster I and II. Space toggles bypass. F5 returns to live input.",
+                "F6 — сравнить «Пара + бустер» и II. Пробел — обход. F5 — вернуться к игре.");
+            if(take!=null)return UiText.Pick("F5 loops the take. Drag on the waveform to select a region. Save DI keeps the complete original.",
+                "F5 — повтор. Выделите фрагмент на графике записи. «Сохранить DI» сохраняет полный исходник.");
             return UiText.Pick("Drag a knob or use the mouse wheel. Right-click for an exact value. Double-click to reset.","Потяните ручку или прокрутите колесо. Правая кнопка — точное значение. Двойной щелчок — сброс.");
         }
     }

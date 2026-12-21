@@ -51,7 +51,7 @@ namespace ClankLab
         private sealed class Patch
         {
             public readonly double[] V = new double[Tone.Dials.Length];
-            public readonly double Enabled, Listen;
+            public readonly double Enabled, Listen, LowCut, HighCut;
             public Patch(int[] value, bool bypass, bool listen)
             {
                 // Legacy arrays have twelve dials and possibly the obsolete 1.4 switch.
@@ -61,6 +61,9 @@ namespace ClankLab
                 int count=value.Length==13 ? 12 : value.Length;
                 V[13]=Tone.ClickHz;
                 V[24]=37; V[25]=2; V[27]=1500;
+                V[36]=-22; V[38]=250; V[40]=750;
+                V[42]=Tone.Dials[42].Min; V[43]=Tone.Dials[43].Max;
+                V[55]=60;
                 for (int i=0;i<count;++i) V[i] = Tone.Dials[i].Clamp(value[i]);
                 V[0] *= .032; V[2] *= .01; V[4] = Db(V[4]); V[5] *= .01;
                 V[6] *= .01; V[7] *= .01; V[8] *= .01; V[9] *= .01;
@@ -68,14 +71,27 @@ namespace ClankLab
                 V[12] *= .025;
                 // Zero mix restores the unfiltered input, including its phase.
                 if(V[9]==0)V[14]=V[31]=0;
-                V[21]*=.01*V[9];
+                // Resolve the destination before smoothing. Both modern destinations
+                // replace the legacy 4x10 and the drive-only Machine cabinet.
+                V[21]*=V[54]==0 ? .01*V[9] : 0;
+                V[54]=V[54]==2 ? V[9] : 0;
+                V[55]*=.01*V[54];
                 V[22]*=V[9];
+                // Interpolate active bands only. Hidden boosts must not sweep
+                // through the output when switching banks or A/B slots.
+                if(V[53]==1 || V[22]==0)Array.Clear(V,15,6);
+                if(V[53]==0 || V[22]==0)Array.Clear(V,44,Tone.Eq9Hz.Length);
                 V[23]*=.01; V[26]*=.01;
                 V[24]=Voice.Transit(V[24],V[25]);
                 V[29]*=V[9]; V[30]*=V[9];
                 V[32]*=.01;
                 V[33]=1-1.0/Tone.Ratio((int)V[33]);
                 V[34]=Db(V[34]);
+                // Adaptive attack belongs only to the clean three-band path.
+                V[35]*=V[14]*(1-V[31])*V[9];
+                V[36]=Db(V[36]); V[37]*=.01*V[9];
+                LowCut=V[42]>Tone.Dials[42].Min ? 1 : 0;
+                HighCut=V[43]<Tone.Dials[43].Max ? 1 : 0;
                 Enabled = bypass ? 0 : 1;
                 Listen = listen && !bypass ? 1 : 0;
             }
@@ -83,12 +99,18 @@ namespace ClankLab
 
         private readonly double rate, slowRelease, open, close, lowAttack, lowRelease, protect, slew, fadeStep;
         private readonly Steel steel = new Steel();
+        private readonly Steel depthSense = new Steel();
+        private readonly ReattackDetector pairRepeat;
+        private readonly double depthRise;
+        private double attackDepth;
         private readonly Voice voice = new Voice();
         private readonly AttackPath presence;
         private readonly ClickPath click;
         private readonly StudioPath studio;
         private readonly MachinePath machine;
         private readonly OutputStage post;
+        private PeakCompressor parallelComp;
+        private double hpMix,lpMix;
         private Biquad bottom, growl, box;
         private LowShelf body;
         private double solo,envelope,gate=1,bassEnv,limit=1,fade,enabled;
@@ -119,7 +141,12 @@ namespace ClankLab
             click=new ClickPath(hz);
             studio=new StudioPath(hz);
             machine=new MachinePath(hz);
+            pairRepeat=new ReattackDetector(hz);
+            depthSense.Init(hz);
+            depthRise=1-Coeff(.4);
             post=new OutputStage(hz);
+            parallelComp=new PeakCompressor(hz,14,105);
+            hpMix=target.LowCut; lpMix=target.HighCut;
             Array.Copy(target.V,p,p.Length); enabled=target.Enabled; solo=target.Listen;
             steel.Init(rate); slowRelease=Coeff(60);
             voice.Init(rate);
@@ -130,6 +157,16 @@ namespace ClankLab
             growl.Set(rate,980,.88,2); box.Set(rate,405,.9,2);
         }
         public void Change(int[] values, bool bypass, bool listen=false) { target = new Patch(values,bypass,listen); }
+
+        // Fixed transport delay of a preset rendered without live crossfades.
+        public int FixedDelaySamples
+        {
+            get
+            {
+                Patch patch=target;
+                return patch.Enabled>0 && patch.V[31]>0 ? machine.FixedDelaySamples : 0;
+            }
+        }
 
         public void SetComparison(NamModel model,bool useNam)
         {
@@ -177,11 +214,17 @@ namespace ClankLab
                 }
                 enabled+=(next.Enabled-enabled)*slew;
                 solo+=(next.Listen-solo)*slew;
+                hpMix+=(next.LowCut-hpMix)*slew;
+                lpMix+=(next.HighCut-lpMix)*slew;
+                if(hpMix<1e-12)hpMix=0;
+                if(lpMix<1e-12)lpMix=0;
                 if (update==0)
                 {
                     steel.Tune(p[1],p[3]); click.Tune(p[13]);
-                    studio.Tune(p[1]); machine.Tune(p); post.Tune(p);
+                    studio.Tune(p[1]); machine.Tune(p); post.Tune(p,hpMix,lpMix);
                     voice.Tune(p[27],p[28]);
+                    depthSense.Tune(p[1],p[3]);
+                    pairRepeat.Tune(p[3]);
                 }
                 update=(update+1)&15;
                 double x=input[i];
@@ -194,7 +237,16 @@ namespace ClankLab
                 g=g*g*(3-2*g);
                 gate=g+(gate-g)*(g>gate ? open : close);
 
-                double voiced=voice.Tick(x,p[24],p[23]*p[29],p[26],p[30]);
+                // Listen before the pickup comb so a change of depth cannot
+                // trigger another accent. Leave the sustained note at full depth.
+                depthSense.Tick(x);
+                attackDepth+=depthRise*(depthSense.Punch-attackDepth);
+                double depth=p[23]*p[29]*(1-.5*p[35]*attackDepth);
+                double voiced=voice.Tick(x,p[24],depth,p[26],p[30]);
+                // Feed the same pickup signal into both paths. The dry DI,
+                // gate and depth detector stay upstream of this compressor.
+                double squeezed=parallelComp.Tick(voiced,p[36],p[37]>0 ? .75 : 0);
+                voiced+=p[37]*(squeezed-voiced);
                 double ring=steel.Tick(voiced);
                 double clean=steel.Dry;
                 double mode=p[14];
@@ -205,7 +257,8 @@ namespace ClankLab
                 double bassGain=p[4]*(1-p[8]*.82*(1-squash));
                 double bass=body.Contribution(clean,bassGain);
 
-                double punch=steel.Punch;
+                double recovery=pairRepeat.Tick(studio.High,envelope);
+                double punch=Math.Max(steel.Punch,p[35]*recovery);
                 double emphasis=p[0]*p[2]*punch;
                 double mids=p[5]*(1.05*growl.Tick(clean)-.55*box.Tick(clean));
                 double splitRing;
@@ -215,23 +268,23 @@ namespace ClankLab
                 double baseTone=(1-mode)*(clean+bass+mids)+mode*shaped+p[0]*(1-p[2])*.48*ring;
                 // In three-band mode the low band never enters the optional drive.
                 double driveInput=(1-mode)*clean+mode*(studio.Mid+studio.High);
-                double upper=presence.Tick(driveInput,p[7],p[6],envelope,emphasis);
+                double upper=presence.Tick(driveInput,p[7],p[6],envelope,emphasis,p[56],p[57]);
                 upper=(1-mode)*upper+mode*presence.DriveOnly;
                 double dry=(1-mode)*x+mode*studio.Aligned;
                 double blend=(1-p[9])*dry+p[9]*(baseTone+strike+upper)*gate;
                 double isolated=p[9]*(strike+presence.DriveOnly)*gate;
                 // Each route keeps its own attack history during A/B crossfades.
                 double clickAmount=p[12]*p[9]*gate;
-                double edge=click.Tick(clean,blend,envelope)*clickAmount;
+                double edge=click.Tick(clean,blend,envelope,p[35]*pairRepeat.Rise,p[35])*clickAmount;
                 double machineSolo;
-                double parallel=machine.Tick(clean,envelope,punch,p,gate,out machineSolo);
+                double parallel=machine.Tick(clean,envelope,steel.Punch,p,gate,out machineSolo);
                 blend=(1-p[31])*(blend+edge)+p[31]*parallel;
                 isolated=(1-p[31])*(isolated+edge)+p[31]*machineSolo;
                 punch+=p[31]*(machine.Punch-punch);
                 double clickPunch=click.Punch+p[31]*(machine.ClickPunch-click.Punch);
                 if(p[0]>0) maxPunch=Math.Max(maxPunch,punch*p[2]*p[9]*gate*enabled);
                 maxClick=Math.Max(maxClick,clickPunch*clickAmount*enabled);
-                double full=post.Tick(blend);
+                double full=post.Tick(blend,p[54],p[55]);
                 double fx=(1-solo)*full+solo*isolated;
                 if(model!=null)
                 {

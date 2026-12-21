@@ -27,7 +27,7 @@ namespace ClankLab
             sense.Set(rate,hz,Q,2);
             boost.Set(rate,hz,Q,2);
         }
-        public double Tick(double input,double source,double peak,double repeat=0)
+        public double Tick(double input,double source,double peak,double repeat=0,double adaptive=0)
         {
             double level=Math.Abs(sense.Tick(cut.Tick(input)));
             fast+=fastStep*(level-fast);
@@ -35,6 +35,11 @@ namespace ClankLab
             double floor=.000045+.001*peak;
             double rise=2.2*(fast-1.6*slow-floor)/(.00017+fast);
             double target=Math.Max(repeat,Math.Min(1,rise));
+            // Reduce only the extra accent when the string already has a
+            // strong click. Smooth the change with the same attack and release.
+            double threshold=.0004+.05*peak;
+            if(adaptive>0 && fast>threshold)
+                target*=1-adaptive*(1-threshold/fast);
             Punch+=(target-Punch)*(target>Punch ? attack : release);
             if(Punch<.00001) Punch=0;
             // For this unity-peak band-pass H, Re(H) = |H|². With fixed g >= 0
@@ -68,6 +73,7 @@ namespace ClankLab
         }
 
         Shelf treble,lowCut,driveCoupling;
+        DriveVoicing voicing;
         Biquad first,second,upper,driveFirst,driveSecond,driveUpper;
         double previous;
         public double DriveOnly { get; private set; }
@@ -87,6 +93,7 @@ namespace ClankLab
         public AttackPath(int rate)
         {
             double fs=4.0*rate;
+            voicing=new DriveVoicing(fs);
             // Fit to the boost/flat difference at 0.5, 1, 2, 5 and 10 kHz.
             treble=new Shelf(fs,3836,1,3836.0/1564);
             // The broadest nominal Grunt setting keeps low B in the drive input.
@@ -101,7 +108,7 @@ namespace ClankLab
             driveFirst=first; driveSecond=second; driveUpper=upper;
         }
 
-        public double Tick(double x,double brightness,double drive,double peak,double emphasis)
+        public double Tick(double x,double brightness,double drive,double peak,double emphasis,double attack=0,double grunt=0)
         {
             double step=(x-previous)*.25;
             double amount=drive*drive;
@@ -118,7 +125,7 @@ namespace ClankLab
                 if(amount>0)
                 {
                     // Smooth asymmetric transfer, with no bias at silence.
-                    double u=v*gain;
+                    double u=voicing.Tick(v,attack,grunt)*gain;
                     double sat=u/Math.Sqrt(1+u*u);
                     clipped=sat*(1+.045*sat);
                 }

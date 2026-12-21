@@ -6,25 +6,6 @@ namespace ClankLab
     // not measured parameters of a particular pedal. See docs/SOUND.md.
     internal sealed class MachinePath
     {
-        struct Compressor
-        {
-            double rise,fall,level;
-            public Compressor(int rate,double attackMs,double releaseMs)
-            {
-                rise=1-Math.Exp(-1000/(rate*attackMs));
-                fall=1-Math.Exp(-1000/(rate*releaseMs));
-                level=0;
-            }
-            // A power-law gain above threshold gives a constant ratio in dB.
-            public double Tick(double sample,double threshold,double slope)
-            {
-                double peak=Math.Abs(sample);
-                level+=(peak-level)*(peak>level ? rise : fall);
-                if(level<=threshold || slope==0)return sample;
-                return sample*Math.Pow(threshold/level,slope);
-            }
-        }
-
         // Four linearly interpolated points per input sample. Reconstruct the
         // nonlinear difference around the preceding sample with a symmetric
         // triangular decimator. The direct signal has the same one-sample delay.
@@ -101,25 +82,28 @@ namespace ClankLab
         readonly Cabinet cabinet;
         readonly Frame[] history;
         int cursor;
-        Compressor input,low,mid,high;
+        PeakCompressor input,low,mid,high;
         Biquad phaseLow,phaseHigh,brightness,driveCut;
         Drive drive;
+        DriveVoicing voicing;
         public double Punch { get; private set; }
         public double ClickPunch { get { return click.Punch; } }
+        public int FixedDelaySamples { get { return history.Length-1; } }
 
         public MachinePath(int rate)
         {
             split=new StudioPath(rate,300);
+            voicing=new DriveVoicing(rate);
             click=new ClickPath(rate);
             repeat=new ReattackDetector(rate);
             phaseLow.Set(rate,300,Math.Sqrt(.5),3);
             phaseHigh.Set(rate,1500,Math.Sqrt(.5),3);
             brightness.Set(rate,2200,1.1,2);
             driveCut.Set(rate,300,Math.Sqrt(.5),1);
-            input=new Compressor(rate,12,95);
-            low=new Compressor(rate,18,145);
-            mid=new Compressor(rate,10,85);
-            high=new Compressor(rate,14,55);
+            input=new PeakCompressor(rate,12,95);
+            low=new PeakCompressor(rate,18,145);
+            mid=new PeakCompressor(rate,10,85);
+            high=new PeakCompressor(rate,14,55);
             cabinet=new Cabinet(rate);
             history=new Frame[cabinet.Delay+2];
         }
@@ -152,6 +136,10 @@ namespace ClankLab
             double strike=1.2*p[0]*p[2]*Punch*ring+p[12]*edge;
             // The input pad changes the clipping threshold, not the clean level.
             double pre=rawUpper+1.6*p[7]*brightness.Tick(rawUpper);
+            // This branch also carries clean cabinet sound at Drive=0.
+            // Fade in the two shelves over the first 10% of Drive.
+            double active=Math.Min(1,10*p[6]);
+            pre=voicing.Tick(pre,p[56]*active,p[57]*active);
             double gain=p[34]*p[6]*(24+180*p[6]);
             double delta;
             double direct=drive.Tick(pre,gain,1+1.45*p[6],out delta);
