@@ -2,9 +2,9 @@
 
 ## BlackBox V20 firmware
 
-The ClankLab firmware for the M-VAVE BlackBox V20 is licensed as a whole under the GNU General Public License, version 3 only (`GPL-3.0-only`). This license covers ClankLab's BlackBox DSP (`clanklab_bb.c` and `clanklab_bb.h`), its OpenPocket integration patch, and the firmware integration test in `tests/blackbox/`. You may modify and distribute the firmware, including in pedals you sell, under the terms of the [GNU GPL version 3](firmware/blackbox/licenses/GPL-3.0.txt).
+The ClankLab firmware for the M-VAVE BlackBox V20 is licensed as a whole under the GNU General Public License, version 3 only (`GPL-3.0-only`). This license covers ClankLab's BlackBox DSP (`clanklab_bb.c` and `clanklab_bb.h`), its OpenPocket integration patch, and the C firmware tests in `tests/blackbox/`. You may modify and distribute the firmware, including in pedals you sell, under the terms of the [GNU GPL version 3](firmware/blackbox/licenses/GPL-3.0.txt).
 
-Individual third-party components retain the licenses listed in the [OpenPocket notices](firmware/blackbox/licenses/OpenPocket-NOTICE.md). The [BlackBox V20 release](https://github.com/Malatiel/ClankLab/releases/tag/blackbox-v1.9) includes the firmware, its matching source archive, and the third-party license texts.
+Individual third-party components retain the licenses listed in the [OpenPocket notices](firmware/blackbox/licenses/OpenPocket-NOTICE.md). The [BlackBox V20 release](https://github.com/Malatiel/ClankLab/releases/tag/blackbox-v2.6.0) includes the firmware, its matching source archive, and the third-party license texts.
 
 ## Windows application
 

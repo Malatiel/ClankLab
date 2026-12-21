@@ -22,9 +22,9 @@ The table gives graphic EQ settings. Clank at 3.35 kHz and Click at 4 kHz respon
 
 ### BlackBox V20 port notes
 
-At 44.1 kHz the A0 delay needs samples 31 and 32 positions back. The current firmware writes before reading in a 32-sample ring. The host test uses 64 floats (256 bytes) and checks the fractional delay against the desktop version at 25, 37 and 65 mm. Keep the existing 16/17 taps for standard A in the legacy preset.
+At 44.1 kHz the A0 model reads samples 31 and 32 positions back. The 2.6.0 firmware uses a 64-float ring (256 bytes) to keep both available after a write. Pair + Booster retains its 16/17 taps at 55 Hz.
 
-[MonitorTests](../tests/MonitorTests.cs) checks mono processing in 64-sample blocks and tests the output EQ separately with fixed single-precision coefficients. For Punch DI and Punch Clean, use the state-variable form at 65 and 125 Hz to reduce rounding error. The other active bands and the 5 kHz low-pass use biquads. These Windows tests leave the firmware unchanged. The full V20 port, resource usage and hardware performance are unverified.
+The [BlackBox DSP](../firmware/blackbox/clanklab_bb.c) uses state-variable filters for the output bells, including 65 and 125 Hz. The 5 kHz low-pass uses a biquad. [The comparison test](../tests/blackbox/compare.py) checks seven slots against the Windows processor on the same input in 64-sample blocks. See [measurements and hardware checks](../firmware/blackbox/README.md).
 
 ## Steel Pedal and Steel Phones on Windows 2.5
 
@@ -45,9 +45,9 @@ At 44.1 kHz, the test adds one rising partial at a time to a sustained 100 Hz to
 | Steel Pedal | +1.91 dB | +5.48 dB | +3.55 dB | −1.10 dB |
 | Steel Phones | +2.29 dB | +5.40 dB | +2.65 dB | −9.22 dB |
 
-### BlackBox V20 preparation
+### Steel Pedal on BlackBox V20
 
-[MonitorTests](../tests/MonitorTests.cs) compares mono processing in 64-sample blocks with a continuous render at 44.1 kHz. A separate test checks a fixed output stage using single-precision filters. The eight active EQ filters need 224 bytes for coefficients and state. The headphone model adds 120 bytes. These counts exclude the rest of the signal path, buffers, program code and platform overhead. Both checks run on Windows. The V20 firmware still needs a separate port, build and hardware test.
+[MonitorTests](../tests/MonitorTests.cs) compares block processing with a continuous render at 44.1 kHz. Slot 28 uses the Steel Pedal output EQ. The headphone cabinet stays on Windows. The BlackBox build still needs a hardware test.
 
 ## Shape on Windows 2.4
 

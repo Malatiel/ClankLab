@@ -30,7 +30,7 @@ Loop a clean bass take with **F5**. Load **K5 · Pair + Booster** in A and **K5 
 
 Press **C** for output settings. **Headphones** uses a two-way cabinet with adjustable Tweeter. **Pedal** bypasses the virtual cabinets for a real amp and cab. **Original** restores the preset's previous cabinet controls. The audio device stays the same. Press **E** to open the EQ and select **6** or **9** bands.
 
-**Export → Mid Edge → Steel Pedal → Steel Phones** renders one WAV at matched RMS levels using factory settings. The clean recording and both live slots stay intact. These presets are currently Windows-only. [Signal path and measurements](docs/SOUND.md)
+**Export → Mid Edge → Steel Pedal → Steel Phones** renders one WAV at matched RMS levels using factory settings. The clean recording and both live slots stay intact. The [BlackBox 2.6.0 build](#blackbox-v20) includes Steel Pedal in slot 28. Mid Edge and Steel Phones remain Windows-only. [Signal path and measurements](docs/SOUND.md)
 
 ![ClankLab 2.6.0 with Steel Phones selected and the Monitor panel open](docs/monitor.png)
 
@@ -105,9 +105,9 @@ Allomorph trained this profile on simulated signals from a 34-inch active bass w
 
 ## BlackBox V20
 
-**Experimental firmware for the original M-VAVE BlackBox running factory V20 only.** The OpenPocket v42 build has passed offline tests. Playback, latency and headroom still need testing on a physical pedal. V22, V23 and units of unknown version are unsupported.
+**Experimental firmware for the original M-VAVE BlackBox with factory V20 only.** Version 2.6.0 adds Steel Pedal, Punch DI, Punch Clean and Broken Mid in slots 28–31. Start with **29 · PUNCH DI** before an external overdrive. First boot, levels, latency and playback still need testing on hardware. Do not install on V22, V23 or a unit of unknown version.
 
-[Read the compatibility and backup guide](firmware/blackbox/README.md) before installing. Save your presets and the factory recovery package. Installation requires a local OpenPocket installer with the version check from PR #35. The [BlackBox 1.9 pre-release](https://github.com/Malatiel/ClankLab/releases/tag/blackbox-v1.9) has separate firmware and source archives.
+[Read the compatibility and backup guide](firmware/blackbox/README.md) before installing. Use the local OpenPocket v42 installer with the version check from PR #35. The [BlackBox 2.6.0 pre-release](https://github.com/Malatiel/ClankLab/releases/tag/blackbox-v2.6.0) includes separate firmware and source archives with SHA-256 checksums.
 
 Testing on a BlackBox V20? Share first-boot results, audio observations, or
 problems in the [BlackBox V20 testing and feedback discussion](https://github.com/Malatiel/ClankLab/discussions/1).
